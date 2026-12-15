@@ -37,11 +37,30 @@ let homePrefs={visible:["stats","events","tasks","habits","money","shortcuts"],o
 
 function showToast(message) {
   const toast = $("toast");
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
 }
+let networkBannerTimer=null;
+function updateNetworkStatus(){
+  let banner=$("networkStatusBanner");
+  if(!banner){banner=document.createElement("div");banner.id="networkStatusBanner";banner.className="network-status-banner";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");document.body.prepend(banner);}
+  if(!navigator.onLine){
+    banner.innerHTML='<span>インターネットに接続されていません。保存や同期ができない場合があります。</span><button type="button" id="networkRetryButton">再接続を確認</button>';
+    banner.classList.add("visible","offline");
+    $("networkRetryButton")?.addEventListener("click",()=>{if(navigator.onLine){banner.classList.remove("visible","offline");showToast("通信が復旧しています。必要な画面を再読み込みしてください。");}else showToast("まだインターネットに接続されていません。");});
+  }else{
+    if(banner.classList.contains("offline")){banner.innerHTML='<span>インターネット接続が復旧しました。</span>';banner.classList.remove("offline");banner.classList.add("visible");clearTimeout(networkBannerTimer);networkBannerTimer=setTimeout(()=>banner.classList.remove("visible"),3500);}
+    else banner.classList.remove("visible");
+  }
+}
+window.addEventListener("online",updateNetworkStatus);
+window.addEventListener("offline",updateNetworkStatus);
+window.addEventListener("unhandledrejection",event=>{console.error("Unhandled async error:",event.reason);if(navigator.onLine)showToast("処理中に問題が発生しました。もう一度お試しください。");});
+document.addEventListener("DOMContentLoaded",updateNetworkStatus);
+updateNetworkStatus();
 function showScreen(name) {
   $("loadingScreen").classList.toggle("hidden", name !== "loading");
   $("authScreen").classList.toggle("hidden", name !== "auth");
@@ -238,7 +257,7 @@ function renderTaskList() {
 async function loadTasks() {
   const token=++taskLoadToken; const list=$("taskList"); if(list)list.innerHTML='<div class="task-loading">タスクを読み込んでいます...</div>';
   try{const snapshot=await getDocs(taskCollection());if(token!==taskLoadToken||!$("taskList"))return;taskItems=snapshot.docs.map(item=>({id:item.id,...item.data()})).filter(x=>!x.deletedAt);renderTaskList();}
-  catch(error){console.error("Task load failed:",error);if(token===taskLoadToken&&$("taskList"))$("taskList").innerHTML='<div class="task-empty"><strong>タスクを読み込めませんでした</strong><p>Firestoreルールで tasks が許可されているか確認してください。</p></div>';}
+  catch(error){console.error("Task load failed:",error);if(token===taskLoadToken&&$("taskList"))$("taskList").innerHTML='<div class="task-empty"><strong>タスクを読み込めませんでした</strong><p>通信状態やFirestoreの設定を確認してください。</p><button type="button" id="retryTasks" class="secondary-button">再読み込み</button></div>';$("retryTasks")?.addEventListener("click",loadTasks);}
 }
 function resetTaskForm(){editingTaskId=null;$("taskForm")?.reset();$("taskFormTitle").textContent="新しいタスク";$("taskSubmitButton").textContent="タスクを追加";$("taskCancelEdit").classList.add("hidden");$("taskPriority").value="medium";$("taskCategory").value="personal";}
 function beginTaskEdit(id){const task=taskItems.find(item=>item.id===id);if(!task)return;editingTaskId=id;$("taskTitle").value=task.title||"";$("taskDescription").value=task.description||"";$("taskDueDate").value=task.dueDate||"";$("taskPriority").value=task.priority||"medium";$("taskCategory").value=task.category||"personal";$("taskFormTitle").textContent="タスクを編集";$("taskSubmitButton").textContent="変更を保存";$("taskCancelEdit").classList.remove("hidden");$("taskTitle").focus();$("taskForm").scrollIntoView({behavior:"smooth",block:"center"});}
@@ -328,7 +347,7 @@ function renderSharedExtras(){
 function sharedGroupRef(id){return doc(db,"sharedGroups",id);}
 function sharedEventRef(id){return collection(db,"sharedGroups",id,"events");}
 function stopSharedData(){sharedDataUnsubs.forEach(fn=>fn());sharedDataUnsubs=[];sharedTasks=[];sharedHabits=[];sharedHabitDoneIds=new Set();}
-function stopSharedEvents(){if(sharedEventsUnsubscribe){sharedEventsUnsubscribe();sharedEventsUnsubscribe=null;}stopSharedData();}
+function stopSharedEvents(){if(sharedEventsUnsubscribe){sharedEventsUnsubscribe();sharedEventsUnsubscribe=null;}stopSharedData();sharedEvents=[];}
 function bindSharedEvents(){
  document.querySelectorAll("[data-schedule-mode]").forEach(button=>button.addEventListener("click",()=>{scheduleMode=button.dataset.scheduleMode;stopSharedEvents();selectedSharedGroup=null;$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();if(scheduleMode==="shared")loadSharedGroups();}));
  $("sharedCreateForm")?.addEventListener("submit",async event=>{event.preventDefault();const name=$("sharedGroupName").value.trim();if(!name)return;const btn=$("sharedCreateButton");btn.disabled=true;btn.textContent="作成中...";let groupRef=null;try{let code="";for(let i=0;i<10;i++){code=Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v%32]).join("");if(!(await getDoc(doc(db,"inviteCodes",code))).exists())break;code="";}if(!code)throw new Error("code-generation-failed");groupRef=doc(collection(db,"sharedGroups"));const groupData={name,ownerUid:currentUser.uid,memberUids:[currentUser.uid],inviteCode:code,createdAt:serverTimestamp()};await setDoc(groupRef,groupData);await setDoc(doc(db,"inviteCodes",code),{groupId:groupRef.id,createdAt:serverTimestamp()});selectedSharedGroup={id:groupRef.id,...groupData};showToast("共有グループを作成しました");await loadSharedGroups();}catch(error){console.error("Shared group create failed:",error);if(groupRef)try{await deleteDoc(groupRef);}catch(cleanupError){console.error(cleanupError);}showToast("作成できませんでした。Firestoreルールを更新したか確認してください。");btn.disabled=false;btn.textContent="グループを作成";}});
@@ -350,7 +369,7 @@ function bindSharedEvents(){
 }
 async function loadSharedGroups(){if(!currentUser)return;try{const q=query(collection(db,"sharedGroups"),where("memberUids","array-contains",currentUser.uid));const snap=await getDocs(q);sharedGroups=snap.docs.map(d=>({id:d.id,...d.data()}));if(selectedSharedGroup)selectedSharedGroup=sharedGroups.find(g=>g.id===selectedSharedGroup.id)||null;$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();if(selectedSharedGroup)subscribeSharedEvents();}catch(error){console.error("Shared groups load failed:",error);showToast("共有グループを読み込めません。Firestoreルールを確認してください。");}}
 function subscribeSharedEvents(){stopSharedEvents();if(!selectedSharedGroup)return;const gid=selectedSharedGroup.id;sharedEvents=[];sharedEventsUnsubscribe=onSnapshot(sharedEventRef(gid),snap=>{sharedEvents=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt);if($("pageTitle").textContent==="スケジュール"&&scheduleMode==="shared"&&selectedSharedGroup?.id===gid){$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}},error=>{console.error("Shared events listener failed:",error);showToast("共有予定を受信できませんでした。");});sharedDataUnsubs.push(onSnapshot(collection(db,"sharedGroups",gid,"tasks"),snap=>{sharedTasks=snap.docs.map(d=>({id:d.id,...d.data()}));if($("pageTitle").textContent==="スケジュール"&&scheduleMode==="shared"&&selectedSharedGroup?.id===gid){$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}},error=>{console.error(error);showToast("共有タスクを読み込めませんでした。");}));sharedDataUnsubs.push(onSnapshot(collection(db,"sharedGroups",gid,"habits"),snap=>{sharedHabits=snap.docs.map(d=>({id:d.id,...d.data()}));if($("pageTitle").textContent==="スケジュール"&&scheduleMode==="shared"&&selectedSharedGroup?.id===gid){$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}},error=>{console.error(error);showToast("共有習慣を読み込めませんでした。");}));sharedDataUnsubs.push(onSnapshot(query(collection(db,"sharedGroups",gid,"habitLogs"),where("date","==",dateKey(new Date()))),snap=>{sharedHabitDoneIds=new Set(snap.docs.map(d=>d.data().habitId));if($("pageTitle").textContent==="スケジュール"&&scheduleMode==="shared"&&selectedSharedGroup?.id===gid){$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}},error=>{console.error(error);showToast("共有習慣の記録を読み込めませんでした。");}));}
-async function loadSchedule(){const token=++scheduleLoadToken;try{const snap=await getDocs(eventCollection());if(token!==scheduleLoadToken||$("pageTitle").textContent!=="スケジュール")return;scheduleItems=snap.docs.map(x=>({id:x.id,...x.data()})).filter(x=>!x.deletedAt);$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}catch(error){console.error("Schedule load failed:",error);const area=$("scheduleEventList");if(area)area.innerHTML='<div class="task-empty"><strong>予定を読み込めませんでした</strong><p>通信状態とFirestoreルールを確認してください。</p></div>';}}
+async function loadSchedule(){const token=++scheduleLoadToken;try{const snap=await getDocs(eventCollection());if(token!==scheduleLoadToken||$("pageTitle").textContent!=="スケジュール")return;scheduleItems=snap.docs.map(x=>({id:x.id,...x.data()})).filter(x=>!x.deletedAt);$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}catch(error){console.error("Schedule load failed:",error);const area=$("scheduleEventList");if(area)area.innerHTML='<div class="task-empty"><strong>予定を読み込めませんでした</strong><p>通信状態を確認して、もう一度お試しください。</p><button type="button" id="retrySchedule" class="secondary-button">再読み込み</button></div>';$("retrySchedule")?.addEventListener("click",loadSchedule);}}
 function resetScheduleForm(){editingEventId=null;$("scheduleForm")?.reset();if($("eventDate"))$("eventDate").value=selectedScheduleDate;$("scheduleFormHeading").textContent="新しい予定";$("eventSubmitButton").textContent="予定を保存";$("scheduleFormCard").classList.add("hidden");}
 function openScheduleForm(id=null){editingEventId=id;$("scheduleFormCard").classList.remove("hidden");if(id){const e=scheduleItems.find(x=>x.id===id);if(!e)return;$("eventTitle").value=e.title||"";$("eventDate").value=e.date||selectedScheduleDate;$("eventTime").value=e.time||"";$("eventCategory").value=e.category||"personal";$("eventDescription").value=e.description||"";$("scheduleFormHeading").textContent="予定を編集";$("eventSubmitButton").textContent="変更を保存";}else{$("scheduleForm").reset();$("eventDate").value=selectedScheduleDate;$("eventCategory").value="personal";$("scheduleFormHeading").textContent="新しい予定";$("eventSubmitButton").textContent="予定を保存";}$("scheduleFormCard").scrollIntoView({behavior:"smooth",block:"center"});$("eventTitle").focus();}
 function bindScheduleEvents(){
@@ -386,7 +405,7 @@ function renderHabits(){
 }
 async function loadHabits(){
  const token=++habitLoadToken;if(!currentUser)return;
- try{const today=dateKey(new Date());const [habitsSnap,logsSnap,goalsSnap]=await Promise.all([getDocs(habitCollection()),getDocs(query(habitLogCollection(),where("date","==",today))),getDocs(goalCollection())]);if(token!==habitLoadToken)return;habitItems=habitsSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));habitDoneIds=new Set(logsSnap.docs.map(d=>d.data().habitId));goalItems=goalsSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));$("pageContent").innerHTML=renderHabits();bindHabitEvents();}catch(error){console.error("Habits load failed:",error);showToast("習慣・目標を読み込めませんでした。Firestoreルールを確認してください。");}
+ try{const today=dateKey(new Date());const [habitsSnap,logsSnap,goalsSnap]=await Promise.all([getDocs(habitCollection()),getDocs(query(habitLogCollection(),where("date","==",today))),getDocs(goalCollection())]);if(token!==habitLoadToken)return;habitItems=habitsSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));habitDoneIds=new Set(logsSnap.docs.map(d=>d.data().habitId));goalItems=goalsSnap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));$("pageContent").innerHTML=renderHabits();bindHabitEvents();}catch(error){console.error("Habits load failed:",error);$("pageContent").innerHTML='<div class="content-card task-empty"><strong>習慣・目標を読み込めませんでした</strong><p>通信状態を確認して、もう一度お試しください。</p><button type="button" id="retryHabits" class="secondary-button">再読み込み</button></div>';$("retryHabits")?.addEventListener("click",loadHabits);}
 }
 function resetHabitForm(){editingHabitId=null;const form=$("habitForm");if(form){form.reset();$("habitSubmit").textContent="習慣を追加";$("habitCancel").classList.add("hidden");}}
 function resetGoalForm(){editingGoalId=null;const form=$("goalForm");if(form){form.reset();$("goalSubmit").textContent="目標を追加";$("goalCancel").classList.add("hidden");}}
@@ -451,7 +470,7 @@ function renderMoney(){
 async function loadMoney(){
  const token=++moneyLoadToken;if(!currentUser)return;
  try{const snap=await getDocs(moneyCollection());if(token!==moneyLoadToken)return;moneyItems=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();}
- catch(error){console.error("Money load failed:",error);showToast("お金の記録を読み込めませんでした。Firestoreルールを確認してください。");}
+ catch(error){console.error("Money load failed:",error);if(token===moneyLoadToken&&$("pageTitle").textContent==="お金管理")$("pageContent").innerHTML='<div class="content-card task-empty"><strong>お金の記録を読み込めませんでした</strong><p>通信状態を確認して、もう一度お試しください。</p><button type="button" id="retryMoney" class="secondary-button">再読み込み</button></div>';$("retryMoney")?.addEventListener("click",loadMoney);}
 }
 function bindMoneyEvents(){
  $("moneyPrevMonth")?.addEventListener("click",()=>{moneyMonth=new Date(moneyMonth.getFullYear(),moneyMonth.getMonth()-1,1);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();});
