@@ -117,24 +117,54 @@ function statCard(icon, label, value, note) {
   return `<article class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-note">${note}</div></article>`;
 }
 function renderHome() {
-  return `
-    <div class="welcome-row"><div><h2>${greeting()}、${escapeHtml(currentUser?.displayName || "ユーザー")}さん</h2><p>今日も自分のペースで、少しずつ整えていきましょう。</p></div><span class="date-large">${dateLabel()}</span></div>
-    <div class="stats-grid">
-      ${statCard("▦", "今日の予定", "—", "スケジュール機能を準備中")}
-      ${statCard("✓", "未完了のタスク", "—", "タスク機能を準備中")}
-      ${statCard("◷", "今日の習慣", "—", "習慣機能を準備中")}
-      ${statCard("￥", "今月の収支", "—", "お金管理機能を準備中")}
-    </div>
-    <div class="dashboard-grid">
-      <section class="content-card"><div class="card-heading"><h3>今日の予定</h3><span class="card-hint">TODAY'S SCHEDULE</span></div><div class="empty-state"><div class="empty-symbol">▦</div>予定はまだありません。<br>スケジュール機能の追加後、ここに表示されます。</div></section>
-      <section class="content-card"><div class="card-heading"><h3>今日のチェックリスト</h3><span class="card-hint">DAILY CHECK</span></div><div class="empty-state"><div class="empty-symbol">✓</div>今日やることを、ここで確認できるようにします。</div></section>
-    </div>
-    <div class="feature-grid">
-      <button class="feature-card" data-page="schedule"><span class="feature-icon">▦</span><span><h3>スケジュール</h3><p>予定とカレンダーを管理</p></span></button>
-      <button class="feature-card" data-page="habits"><span class="feature-icon">◷</span><span><h3>習慣・目標</h3><p>毎日の積み重ねを記録</p></span></button>
-      <button class="feature-card" data-page="money"><span class="feature-icon">￥</span><span><h3>お金管理</h3><p>収入・支出・貯金を管理</p></span></button>
-      <button class="feature-card" data-page="tasks"><span class="feature-icon">✓</span><span><h3>ToDo・タスク</h3><p>やることを整理</p></span></button>
-    </div>`;
+ return `
+ <div class="welcome-row"><div><h2>${greeting()}、${escapeHtml(currentUser?.displayName || "ユーザー")}さん</h2><p>今日も自分のペースで、少しずつ整えていきましょう。</p></div><span class="date-large">${dateLabel()}</span></div>
+ <div id="dashboardContent"><div class="dashboard-loading">今日のデータを読み込んでいます...</div></div>
+ <div class="feature-grid">
+ <button class="feature-card" data-page="schedule"><span class="feature-icon">▦</span><span><h3>スケジュール</h3><p>予定とカレンダーを管理</p></span></button>
+ <button class="feature-card" data-page="habits"><span class="feature-icon">◷</span><span><h3>習慣・目標</h3><p>毎日の積み重ねを記録</p></span></button>
+ <button class="feature-card" data-page="money"><span class="feature-icon">￥</span><span><h3>お金管理</h3><p>収入・支出・貯金を管理</p></span></button>
+ <button class="feature-card" data-page="tasks"><span class="feature-icon">✓</span><span><h3>ToDo・タスク</h3><p>やることを整理</p></span></button>
+ </div>`;
+}
+function dashboardMoneyFormat(value){return new Intl.NumberFormat("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0}).format(value||0);}
+function renderDashboardData(data){
+ const today=dateKey(new Date()), month=today.slice(0,7);
+ const todaysEvents=data.events.filter(x=>x.date===today).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+ const activeTasks=data.tasks.filter(x=>!x.completed).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
+ const overdue=activeTasks.filter(x=>x.dueDate&&x.dueDate<today).length;
+ const doneHabits=data.habits.filter(x=>data.doneIds.has(x.id)).length;
+ const monthTx=data.transactions.filter(x=>(x.date||"").slice(0,7)===month);
+ const income=monthTx.filter(x=>x.type==="income").reduce((s,x)=>s+(Number(x.amount)||0),0);
+ const expense=monthTx.filter(x=>x.type==="expense").reduce((s,x)=>s+(Number(x.amount)||0),0);
+ const eventRows=todaysEvents.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-time">'+(x.time?escapeHtml(x.time):"終日")+'</span><strong>'+escapeHtml(x.title)+'</strong></article>').join("");
+ const taskRows=activeTasks.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-task-dot '+(x.priority==="high"?"high":"")+'"></span><div><strong>'+escapeHtml(x.title)+'</strong><small>'+(x.dueDate?"期限："+escapeHtml(x.dueDate):"期限なし")+'</small></div></article>').join("");
+ const habitRows=data.habits.slice(0,5).map(x=>'<article class="dashboard-habit-row"><span class="dashboard-habit-check '+(data.doneIds.has(x.id)?"done":"")+'">'+(data.doneIds.has(x.id)?"✓":"")+'</span><span>'+escapeHtml(x.title)+'</span></article>').join("");
+ return '<div class="stats-grid">'+
+ '<button class="dashboard-stat" data-page="schedule"><span>今日の予定</span><strong>'+todaysEvents.length+'</strong><small>件の予定</small></button>'+
+ '<button class="dashboard-stat" data-page="tasks"><span>未完了のタスク</span><strong>'+activeTasks.length+'</strong><small>'+(overdue?'期限超過 '+overdue+' 件':'期限超過なし')+'</small></button>'+
+ '<button class="dashboard-stat" data-page="habits"><span>今日の習慣</span><strong>'+doneHabits+' <small>/ '+data.habits.length+'</small></strong><small>'+(data.habits.length?Math.round(doneHabits/data.habits.length*100):0)+'% 達成</small></button>'+
+ '<button class="dashboard-stat" data-page="money"><span>今月の収支</span><strong class="dashboard-balance">'+dashboardMoneyFormat(income-expense)+'</strong><small>収入 '+dashboardMoneyFormat(income)+' ・ 支出 '+dashboardMoneyFormat(expense)+'</small></button></div>'+
+ '<div class="dashboard-grid">'+
+ '<section class="content-card dashboard-panel"><div class="card-heading"><h3>今日の予定</h3><button type="button" class="dashboard-link" data-page="schedule">すべて見る →</button></div>'+(eventRows||'<div class="dashboard-empty">今日の予定はありません。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel"><div class="card-heading"><h3>やること</h3><button type="button" class="dashboard-link" data-page="tasks">タスク一覧 →</button></div>'+(taskRows||'<div class="dashboard-empty">未完了のタスクはありません。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel"><div class="card-heading"><h3>今日の習慣</h3><button type="button" class="dashboard-link" data-page="habits">習慣を見る →</button></div>'+(habitRows||'<div class="dashboard-empty">習慣を登録するとここに表示されます。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel dashboard-money-panel"><div class="card-heading"><h3>今月のお金</h3><button type="button" class="dashboard-link" data-page="money">詳細 →</button></div><div class="dashboard-money-line"><span>収入</span><strong class="income">'+dashboardMoneyFormat(income)+'</strong></div><div class="dashboard-money-line"><span>支出</span><strong class="expense">'+dashboardMoneyFormat(expense)+'</strong></div><div class="dashboard-money-line total"><span>収支</span><strong>'+dashboardMoneyFormat(income-expense)+'</strong></div></section></div>';
+}
+async function loadDashboard(){
+ const target=$("dashboardContent");if(!target||!currentUser)return;
+ try{
+ const uid=currentUser.uid,today=dateKey(new Date());
+ const [events,tasks,habits,logs,transactions]=await Promise.all([
+ getDocs(collection(db,"users",uid,"events")),getDocs(collection(db,"users",uid,"tasks")),
+ getDocs(collection(db,"users",uid,"habits")),getDocs(query(collection(db,"users",uid,"habitLogs"),where("date","==",today))),
+ getDocs(collection(db,"users",uid,"transactions"))
+ ]);
+ if(!$("dashboardContent")||$("pageTitle").textContent!=="ホーム")return;
+ const data={events:events.docs.map(d=>({id:d.id,...d.data()})),tasks:tasks.docs.map(d=>({id:d.id,...d.data()})),habits:habits.docs.map(d=>({id:d.id,...d.data()})),doneIds:new Set(logs.docs.map(d=>d.data().habitId)),transactions:transactions.docs.map(d=>({id:d.id,...d.data()}))};
+ target.innerHTML=renderDashboardData(data);
+ $("pageContent").querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>renderPage(button.dataset.page)));
+ }catch(error){console.error("Dashboard load failed:",error);if($("dashboardContent"))$("dashboardContent").innerHTML='<div class="dashboard-load-error">データを読み込めませんでした。各機能の画面から個別に確認できます。</div>';}
 }
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -410,6 +440,7 @@ function renderPage(page) {
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
+  if (page === "home") loadDashboard();
   if (page === "settings") bindSettingsEvents();
   if (page === "tasks") bindTaskEvents();
   if (page === "habits") { habitTab="habits"; editingHabitId=null; editingGoalId=null; loadHabits(); }
