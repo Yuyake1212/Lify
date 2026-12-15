@@ -1,0 +1,19 @@
+{
+  "name": "Lify - Life Management",
+  "short_name": "Lify",
+  "description": "毎日を、もっと自分らしく。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c1421",
+  "theme_color": "#0c1421",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
