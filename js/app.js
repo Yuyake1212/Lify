@@ -9,7 +9,9 @@ const pages = {
   habits: { title: "習慣・目標", eyebrow: "BUILD YOUR ROUTINE", description: "毎日の小さな積み重ねと、少し先の目標を記録します。", icon: "◷" },
   money: { title: "お金管理", eyebrow: "UNDERSTAND YOUR MONEY", description: "収入・支出・貯金を記録して、お金の流れを把握します。", icon: "￥" },
   tasks: { title: "ToDo・タスク", eyebrow: "MAKE IT HAPPEN", description: "やることと期限を整理して、今日の行動につなげます。", icon: "✓" },
-  settings: { title: "設定", eyebrow: "YOUR ACCOUNT", description: "プロフィールやアカウントに関する設定を管理します。", icon: "⚙" }
+  settings: { title: "設定", eyebrow: "YOUR ACCOUNT", description: "プロフィールやアカウントに関する設定を管理します。", icon: "⚙" },
+  search: { title: "検索", eyebrow: "FIND ANYTHING", description: "保存した情報をまとめて検索します。", icon: "⌕" },
+  trash: { title: "ゴミ箱", eyebrow: "RECYCLE BIN", description: "削除したデータを復元できます。", icon: "▱" }
 };
 let isRegister = false;
 let currentUser = null;
@@ -29,6 +31,7 @@ let taskFilter = "all";
 let editingTaskId = null;
 let taskLoadToken = 0;
 let toastTimer;
+let homePrefs={visible:["stats","events","tasks","habits","money","shortcuts"],order:["stats","events","tasks","habits","money","shortcuts"]};
 
 function showToast(message) {
   const toast = $("toast");
@@ -120,7 +123,7 @@ function renderHome() {
  return `
  <div class="welcome-row"><div><h2>${greeting()}、${escapeHtml(currentUser?.displayName || "ユーザー")}さん</h2><p>今日も自分のペースで、少しずつ整えていきましょう。</p></div><span class="date-large">${dateLabel()}</span></div>
  <div id="dashboardContent"><div class="dashboard-loading">今日のデータを読み込んでいます...</div></div>
- <div class="feature-grid">
+ <div class="feature-grid" data-home-widget="shortcuts">
  <button class="feature-card" data-page="schedule"><span class="feature-icon">▦</span><span><h3>スケジュール</h3><p>予定とカレンダーを管理</p></span></button>
  <button class="feature-card" data-page="habits"><span class="feature-icon">◷</span><span><h3>習慣・目標</h3><p>毎日の積み重ねを記録</p></span></button>
  <button class="feature-card" data-page="money"><span class="feature-icon">￥</span><span><h3>お金管理</h3><p>収入・支出・貯金を管理</p></span></button>
@@ -140,16 +143,16 @@ function renderDashboardData(data){
  const eventRows=todaysEvents.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-time">'+(x.time?escapeHtml(x.time):"終日")+'</span><strong>'+escapeHtml(x.title)+'</strong></article>').join("");
  const taskRows=activeTasks.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-task-dot '+(x.priority==="high"?"high":"")+'"></span><div><strong>'+escapeHtml(x.title)+'</strong><small>'+(x.dueDate?"期限："+escapeHtml(x.dueDate):"期限なし")+'</small></div></article>').join("");
  const habitRows=data.habits.slice(0,5).map(x=>'<article class="dashboard-habit-row"><span class="dashboard-habit-check '+(data.doneIds.has(x.id)?"done":"")+'">'+(data.doneIds.has(x.id)?"✓":"")+'</span><span>'+escapeHtml(x.title)+'</span></article>').join("");
- return '<div class="stats-grid">'+
+ return '<div class="stats-grid" data-home-widget="stats">'+
  '<button class="dashboard-stat" data-page="schedule"><span>今日の予定</span><strong>'+todaysEvents.length+'</strong><small>件の予定</small></button>'+
  '<button class="dashboard-stat" data-page="tasks"><span>未完了のタスク</span><strong>'+activeTasks.length+'</strong><small>'+(overdue?'期限超過 '+overdue+' 件':'期限超過なし')+'</small></button>'+
  '<button class="dashboard-stat" data-page="habits"><span>今日の習慣</span><strong>'+doneHabits+' <small>/ '+data.habits.length+'</small></strong><small>'+(data.habits.length?Math.round(doneHabits/data.habits.length*100):0)+'% 達成</small></button>'+
  '<button class="dashboard-stat" data-page="money"><span>今月の収支</span><strong class="dashboard-balance">'+dashboardMoneyFormat(income-expense)+'</strong><small>収入 '+dashboardMoneyFormat(income)+' ・ 支出 '+dashboardMoneyFormat(expense)+'</small></button></div>'+
  '<div class="dashboard-grid">'+
- '<section class="content-card dashboard-panel"><div class="card-heading"><h3>今日の予定</h3><button type="button" class="dashboard-link" data-page="schedule">すべて見る →</button></div>'+(eventRows||'<div class="dashboard-empty">今日の予定はありません。</div>')+'</section>'+
- '<section class="content-card dashboard-panel"><div class="card-heading"><h3>やること</h3><button type="button" class="dashboard-link" data-page="tasks">タスク一覧 →</button></div>'+(taskRows||'<div class="dashboard-empty">未完了のタスクはありません。</div>')+'</section>'+
- '<section class="content-card dashboard-panel"><div class="card-heading"><h3>今日の習慣</h3><button type="button" class="dashboard-link" data-page="habits">習慣を見る →</button></div>'+(habitRows||'<div class="dashboard-empty">習慣を登録するとここに表示されます。</div>')+'</section>'+
- '<section class="content-card dashboard-panel dashboard-money-panel"><div class="card-heading"><h3>今月のお金</h3><button type="button" class="dashboard-link" data-page="money">詳細 →</button></div><div class="dashboard-money-line"><span>収入</span><strong class="income">'+dashboardMoneyFormat(income)+'</strong></div><div class="dashboard-money-line"><span>支出</span><strong class="expense">'+dashboardMoneyFormat(expense)+'</strong></div><div class="dashboard-money-line total"><span>収支</span><strong>'+dashboardMoneyFormat(income-expense)+'</strong></div></section></div>';
+ '<section class="content-card dashboard-panel" data-home-widget="events"><div class="card-heading"><h3>今日の予定</h3><button type="button" class="dashboard-link" data-page="schedule">すべて見る →</button></div>'+(eventRows||'<div class="dashboard-empty">今日の予定はありません。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel" data-home-widget="tasks"><div class="card-heading"><h3>やること</h3><button type="button" class="dashboard-link" data-page="tasks">タスク一覧 →</button></div>'+(taskRows||'<div class="dashboard-empty">未完了のタスクはありません。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel" data-home-widget="habits"><div class="card-heading"><h3>今日の習慣</h3><button type="button" class="dashboard-link" data-page="habits">習慣を見る →</button></div>'+(habitRows||'<div class="dashboard-empty">習慣を登録するとここに表示されます。</div>')+'</section>'+
+ '<section class="content-card dashboard-panel dashboard-money-panel" data-home-widget="money"><div class="card-heading"><h3>今月のお金</h3><button type="button" class="dashboard-link" data-page="money">詳細 →</button></div><div class="dashboard-money-line"><span>収入</span><strong class="income">'+dashboardMoneyFormat(income)+'</strong></div><div class="dashboard-money-line"><span>支出</span><strong class="expense">'+dashboardMoneyFormat(expense)+'</strong></div><div class="dashboard-money-line total"><span>収支</span><strong>'+dashboardMoneyFormat(income-expense)+'</strong></div></section></div>';
 }
 async function loadDashboard(){
  const target=$("dashboardContent");if(!target||!currentUser)return;
@@ -375,6 +378,17 @@ function bindHabitEvents(){
 }
 
 
+
+const homeLabels={stats:"今日の状況カード",events:"今日の予定",tasks:"やること",habits:"今日の習慣",money:"今月のお金",shortcuts:"機能ショートカット"};
+async function loadHomePrefs(){try{const s=await getDoc(doc(db,"users",currentUser.uid,"settings","homeDashboard"));if(s.exists()){const p=s.data();homePrefs={visible:Array.isArray(p.visible)?p.visible:homePrefs.visible,order:Array.isArray(p.order)?p.order:homePrefs.order};}}catch(e){console.error(e);}applyHomePrefs();}
+function applyHomePrefs(){const root=$("pageContent");root?.querySelectorAll("[data-home-widget]").forEach(el=>el.style.display=homePrefs.visible.includes(el.dataset.homeWidget)?"":"none");}
+function renderHomePrefs(){const p=$("homeCustomizePanel");if(!p)return;const keys=homePrefs.order.filter(k=>homeLabels[k]);p.innerHTML='<div class="card-heading"><h3>ホームに表示する項目</h3><span class="card-hint">CUSTOMIZE</span></div>'+keys.map((k,i)=>'<div class="home-pref-row"><label><input type="checkbox" data-home-check="'+k+'" '+(homePrefs.visible.includes(k)?"checked":"")+'> '+homeLabels[k]+'</label><span><button type="button" data-home-up="'+k+'" '+(!i?"disabled":"")+'>↑</button><button type="button" data-home-down="'+k+'" '+(i===keys.length-1?"disabled":"")+'>↓</button></span></div>').join("")+'<div class="home-pref-actions"><button type="button" class="secondary-button" id="homePrefsReset">初期状態に戻す</button><button type="button" class="primary-button" id="homePrefsSave">保存</button></div>';
+p.querySelectorAll("[data-home-check]").forEach(b=>b.addEventListener("change",()=>{const k=b.dataset.homeCheck;homePrefs.visible=b.checked?[...new Set([...homePrefs.visible,k])]:homePrefs.visible.filter(x=>x!==k);}));
+p.querySelectorAll("[data-home-up],[data-home-down]").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.homeUp||b.dataset.homeDown,i=homePrefs.order.indexOf(k),j=b.dataset.homeUp?i-1:i+1;if(j<0||j>=homePrefs.order.length)return;[homePrefs.order[i],homePrefs.order[j]]=[homePrefs.order[j],homePrefs.order[i]];renderHomePrefs();}));
+$("homePrefsReset").onclick=()=>{homePrefs={visible:["stats","events","tasks","habits","money","shortcuts"],order:["stats","events","tasks","habits","money","shortcuts"]};renderHomePrefs();};
+$("homePrefsSave").onclick=async()=>{try{await setDoc(doc(db,"users",currentUser.uid,"settings","homeDashboard"),{visible:homePrefs.visible,order:homePrefs.order,updatedAt:serverTimestamp()});applyHomePrefs();p.classList.add("hidden");showToast("ホーム画面を保存しました");}catch(e){console.error(e);showToast("保存できませんでした。");}};}
+function bindHomePrefs(){$("homeCustomizeToggle")?.addEventListener("click",()=>{const p=$("homeCustomizePanel");p.classList.toggle("hidden");if(!p.classList.contains("hidden"))renderHomePrefs();});}
+
 let moneyItems=[];
 let moneyMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
 let editingMoneyId=null;
@@ -431,16 +445,25 @@ function bindMoneyEvents(){
  document.querySelectorAll("[data-money-delete]").forEach(button=>button.addEventListener("click",async()=>{const item=moneyItems.find(x=>x.id===button.dataset.moneyDelete);if(!item||!confirm("「"+item.title+"」の記録を削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"transactions",item.id));moneyItems=moneyItems.filter(x=>x.id!==item.id);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();showToast("記録を削除しました");}catch(error){console.error(error);showToast("削除できませんでした。");}}));
 }
 
+
+const searchSets=[["events","予定"],["tasks","タスク"],["habits","習慣"],["goals","目標"],["transactions","お金"],["notes","メモ"]];
+function renderSearchPage(){return '<div class="section-intro"><h2>Lify全体を検索</h2><p>予定・タスク・習慣・目標・お金・メモをまとめて探せます。</p></div><section class="content-card"><form id="allSearchForm" class="global-search-form"><input id="allSearchInput" type="search" placeholder="キーワードを入力..." required><button class="primary-button">検索</button></form><div id="allSearchResults" class="global-search-results"></div></section>';}
+function bindSearch(){ $("allSearchForm")?.addEventListener("submit",async e=>{e.preventDefault();const q=$("allSearchInput").value.trim().toLowerCase();const out=$("allSearchResults");if(!q)return;out.innerHTML='<p class="muted">検索中...</p>';try{const snaps=await Promise.all(searchSets.map(x=>getDocs(collection(db,"users",currentUser.uid,x[0]))));const rows=[];snaps.forEach((s,i)=>s.docs.forEach(d=>{const x=d.data();if(x.deletedAt)return;const hay=[x.title,x.description,x.note,x.category,x.date,x.dueDate].filter(Boolean).join(" ").toLowerCase();if(hay.includes(q))rows.push({kind:searchSets[i][1],title:x.title||"（タイトルなし）",date:x.date||x.dueDate||"",note:x.description||x.note||""});}));out.innerHTML=rows.length?rows.map(x=>'<article class="search-result-row"><span class="card-hint">'+x.kind+' '+escapeHtml(x.date)+'</span><strong>'+escapeHtml(x.title)+'</strong><p>'+escapeHtml(x.note)+'</p></article>').join(""):'<div class="schedule-empty">一致する情報はありません。</div>';}catch(err){console.error(err);out.innerHTML='<p class="muted">検索できませんでした。通信状態を確認してください。</p>';}});}
+function renderTrashPage(){return '<div class="section-intro"><h2>ゴミ箱</h2><p>削除したデータを復元、または完全に削除できます。</p></div><section class="content-card"><div class="card-heading"><h3>削除したデータ</h3></div><div id="trashItems"><p class="muted">読み込み中...</p></div></section>';}
+async function loadTrash(){const area=$("trashItems");if(!area)return;try{const snaps=await Promise.all(searchSets.map(x=>getDocs(collection(db,"users",currentUser.uid,x[0]))));const rows=[];snaps.forEach((s,i)=>s.docs.forEach(d=>{const x=d.data();if(x.deletedAt)rows.push({id:d.id,col:searchSets[i][0],kind:searchSets[i][1],title:x.title||"（タイトルなし）",date:x.date||x.dueDate||""});}));area.innerHTML=rows.length?rows.map(x=>'<div class="trash-row"><div><strong>'+escapeHtml(x.title)+'</strong><small>'+x.kind+' '+escapeHtml(x.date)+'</small></div><span><button type="button" data-restore="'+x.col+'|'+x.id+'">復元</button><button type="button" data-purge="'+x.col+'|'+x.id+'">完全削除</button></span></div>').join(""):'<div class="schedule-empty">ゴミ箱は空です。</div>';area.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{const [c,id]=b.dataset.restore.split("|");try{await updateDoc(doc(db,"users",currentUser.uid,c,id),{deletedAt:null,updatedAt:serverTimestamp()});showToast("復元しました");loadTrash();}catch(e){console.error(e);showToast("復元できませんでした。");}});area.querySelectorAll("[data-purge]").forEach(b=>b.onclick=async()=>{const [c,id]=b.dataset.purge.split("|");if(!confirm("完全に削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,c,id));showToast("完全に削除しました");loadTrash();}catch(e){console.error(e);showToast("削除できませんでした。");}});}catch(e){console.error(e);area.innerHTML='<p class="muted">ゴミ箱を読み込めませんでした。</p>';}}
+
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
   $("pageEyebrow").textContent = config.eyebrow;
   document.querySelectorAll(".nav-item[data-page]").forEach(item => item.classList.toggle("active", item.dataset.page === page));
-  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : page === "habits" ? renderHabits() : page === "money" ? renderMoney() : `
+  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : page === "habits" ? renderHabits() : page === "money" ? renderMoney() : page === "search" ? renderSearchPage() : page === "trash" ? renderTrashPage() : `
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
-  if (page === "home") loadDashboard();
+  if (page === "home") { bindHomePrefs(); loadHomePrefs().then(()=>loadDashboard()); }
+  if (page === "search") bindSearch();
+  if (page === "trash") loadTrash();
   if (page === "settings") bindSettingsEvents();
   if (page === "tasks") bindTaskEvents();
   if (page === "habits") { habitTab="habits"; editingHabitId=null; editingGoalId=null; loadHabits(); }
