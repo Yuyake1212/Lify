@@ -13,6 +13,7 @@ const pages = {
 };
 let isRegister = false;
 let currentUser = null;
+let profileData = { displayName: "", bio: "", avatar: "🙂" };
 let toastTimer;
 
 function showToast(message) {
@@ -121,15 +122,98 @@ function renderHome() {
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
+function renderSettings() {
+  const icons = ["🙂", "😎", "🐱", "🐶", "🐼", "🦊", "🐸", "🐧", "🌸", "⭐", "🚀", "🎮"];
+  return `
+    <div class="section-intro"><h2>自分のプロフィール</h2><p>プロフィールやアカウント情報を管理できます。変更内容は自分のアカウントに保存されます。</p></div>
+    <section class="content-card settings-card">
+      <div class="settings-profile-preview">
+        <div class="profile-avatar-large" id="profileAvatarPreview">${escapeHtml(profileData.avatar || "🙂")}</div>
+        <div><strong id="profileNamePreview">${escapeHtml(profileData.displayName || currentUser?.displayName || "ユーザー")}</strong><p>あなたのプロフィール</p></div>
+      </div>
+      <form id="profileForm" class="settings-form">
+        <label for="profileDisplayName">表示名</label>
+        <input id="profileDisplayName" type="text" maxlength="24" required value="${escapeHtml(profileData.displayName || currentUser?.displayName || "")}" placeholder="表示名を入力">
+        <label>プロフィールアイコン</label>
+        <div class="avatar-picker">${icons.map(icon => `<button type="button" class="avatar-choice ${(profileData.avatar || "🙂") === icon ? "selected" : ""}" data-avatar="${icon}" aria-label="アイコン ${icon}">${icon}</button>`).join("")}</div>
+        <input id="profileAvatar" type="hidden" value="${escapeHtml(profileData.avatar || "🙂")}">
+        <label for="profileBio">自己紹介</label>
+        <textarea id="profileBio" maxlength="160" rows="3" placeholder="好きなことや、自分について書いてみましょう">${escapeHtml(profileData.bio || "")}</textarea>
+        <p class="field-hint">自己紹介は160文字まで入力できます。</p>
+        <button class="primary-button settings-save" type="submit" id="profileSaveButton">プロフィールを保存</button>
+      </form>
+    </section>
+    <section class="content-card account-card">
+      <div class="card-heading"><h3>アカウント情報</h3><span class="card-hint">ACCOUNT</span></div>
+      <div class="account-row"><span>メールアドレス</span><strong>${escapeHtml(currentUser?.email || "未設定")}</strong></div>
+      <div class="account-row"><span>アカウント作成日</span><strong>${currentUser?.metadata?.creationTime ? escapeHtml(new Date(currentUser.metadata.creationTime).toLocaleDateString("ja-JP")) : "—"}</strong></div>
+      <p class="field-hint">メールアドレスの変更やパスワードの再設定は、今後のアップデートで追加予定です。</p>
+    </section>
+    <section class="content-card logout-card">
+      <div><h3>ログアウト</h3><p>この端末でのログインを終了します。</p></div>
+      <button type="button" class="secondary-button" id="settingsLogoutButton">ログアウト</button>
+    </section>`;
+}
+function bindSettingsEvents() {
+  const form = $("profileForm");
+  if (!form) return;
+  form.querySelectorAll("[data-avatar]").forEach(button => button.addEventListener("click", () => {
+    $("profileAvatar").value = button.dataset.avatar;
+    $("profileAvatarPreview").textContent = button.dataset.avatar;
+    form.querySelectorAll("[data-avatar]").forEach(item => item.classList.toggle("selected", item === button));
+  }));
+  $("profileDisplayName").addEventListener("input", event => {
+    $("profileNamePreview").textContent = event.target.value.trim() || "ユーザー";
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!currentUser) return;
+    const displayName = $("profileDisplayName").value.trim();
+    const bio = $("profileBio").value.trim();
+    const avatar = $("profileAvatar").value || "🙂";
+    if (!displayName) return showToast("表示名を入力してください。");
+    const saveButton = $("profileSaveButton");
+    saveButton.disabled = true;
+    saveButton.textContent = "保存中...";
+    try {
+      await updateProfile(currentUser, { displayName });
+      await setDoc(doc(db, "users", currentUser.uid), {
+        displayName, bio, avatar, email: currentUser.email || "", updatedAt: serverTimestamp()
+      }, { merge: true });
+      profileData = { displayName, bio, avatar };
+      updateProfileDisplay();
+      showToast("プロフィールを保存しました");
+      renderPage("settings");
+    } catch (error) {
+      console.error("Profile save failed:", error);
+      showToast("保存できませんでした。Firestoreルールを確認してください。");
+      saveButton.disabled = false;
+      saveButton.textContent = "プロフィールを保存";
+    }
+  });
+  $("settingsLogoutButton")?.addEventListener("click", async () => {
+    await signOut(auth);
+    showToast("ログアウトしました");
+  });
+}
+function updateProfileDisplay() {
+  const name = profileData.displayName || currentUser?.displayName || "ユーザー";
+  const avatar = profileData.avatar || "🙂";
+  $("sidebarName").textContent = name;
+  $("sidebarEmail").textContent = currentUser?.email || "";
+  $("avatarInitial").textContent = avatar;
+  $("topAvatar").textContent = avatar;
+}
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
   $("pageEyebrow").textContent = config.eyebrow;
   document.querySelectorAll(".nav-item[data-page]").forEach(item => item.classList.toggle("active", item.dataset.page === page));
-  $("pageContent").innerHTML = page === "home" ? renderHome() : `
+  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : `
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
-    <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはアプリ全体の土台を整えました。次の開発ステップで、この画面に実際に使える機能を追加していきます。</p></section>`;
+    <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
+  if (page === "settings") bindSettingsEvents();
 }
 async function loadProfile(user) {
   const ref = doc(db, "users", user.uid);
@@ -138,11 +222,12 @@ async function loadProfile(user) {
     await setDoc(ref, { displayName: user.displayName || "ユーザー", email: user.email || "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   }
   const profile = snapshot.exists() ? snapshot.data() : {};
-  const name = profile.displayName || user.displayName || "ユーザー";
-  $("sidebarName").textContent = name;
-  $("sidebarEmail").textContent = user.email || "";
-  $("avatarInitial").textContent = name.slice(0, 1).toUpperCase();
-  $("topAvatar").textContent = name.slice(0, 1).toUpperCase();
+  profileData = {
+    displayName: profile.displayName || user.displayName || "ユーザー",
+    bio: profile.bio || "",
+    avatar: profile.avatar || "🙂"
+  };
+  updateProfileDisplay();
 }
 $("todayLabel").textContent = dateLabel();
 onAuthStateChanged(auth, async (user) => {
