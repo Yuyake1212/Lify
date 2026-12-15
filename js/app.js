@@ -344,18 +344,76 @@ function bindHabitEvents(){
  document.querySelectorAll("[data-goal-progress]").forEach(input=>input.addEventListener("change",async()=>{const id=input.dataset.goalProgress,value=Number(input.value);input.disabled=true;try{await updateDoc(doc(db,"users",currentUser.uid,"goals",id),{progress:value,updatedAt:serverTimestamp()});goalItems=goalItems.map(g=>g.id===id?{...g,progress:value}:g);$("pageContent").innerHTML=renderHabits();bindHabitEvents();showToast("進捗を更新しました");}catch(error){console.error(error);showToast("進捗を保存できませんでした。");input.disabled=false;}}));
 }
 
+
+let moneyItems=[];
+let moneyMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+let editingMoneyId=null;
+let moneyLoadToken=0;
+const moneyCategories={
+ income:["給料・お小遣い","臨時収入","その他"],
+ expense:["食費","交通費","買い物","趣味","学習","交際費","その他"]
+};
+function moneyCollection(){return collection(db,"users",currentUser.uid,"transactions");}
+function moneyMonthKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0");}
+function moneyFormat(value){return new Intl.NumberFormat("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0}).format(value||0);}
+function moneyItemsInMonth(){const key=moneyMonthKey(moneyMonth);return moneyItems.filter(x=>(x.date||"").slice(0,7)===key);}
+function renderMoney(){
+ const items=moneyItemsInMonth().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+ const income=items.filter(x=>x.type==="income").reduce((s,x)=>s+(Number(x.amount)||0),0);
+ const expense=items.filter(x=>x.type==="expense").reduce((s,x)=>s+(Number(x.amount)||0),0);
+ const balance=income-expense;
+ const categoryTotals=moneyCategories.expense.map(c=>({name:c,value:items.filter(x=>x.type==="expense"&&x.category===c).reduce((s,x)=>s+(Number(x.amount)||0),0)})).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+ const maxCategory=Math.max(1,...categoryTotals.map(x=>x.value));
+ const bars=categoryTotals.map(x=>'<div class="money-category-row"><div class="money-category-label"><span>'+escapeHtml(x.name)+'</span><strong>'+moneyFormat(x.value)+'</strong></div><div class="money-category-track"><span style="width:'+Math.round(x.value/maxCategory*100)+'%"></span></div></div>').join("");
+ const rows=items.map(x=>'<article class="money-transaction-row"><div class="money-type-icon '+x.type+'">'+(x.type==="income"?"＋":"－")+'</div><div class="money-transaction-main"><strong>'+escapeHtml(x.title)+'</strong><small>'+escapeHtml(x.category||"その他")+' ・ '+escapeHtml(x.date||"")+'</small>'+(x.note?'<p>'+escapeHtml(x.note)+'</p>':"")+'</div><strong class="money-amount '+x.type+'">'+(x.type==="income"?"+":"−")+moneyFormat(x.amount)+'</strong><div class="money-row-actions"><button type="button" data-money-edit="'+escapeHtml(x.id)+'">編集</button><button type="button" data-money-delete="'+escapeHtml(x.id)+'">削除</button></div></article>').join("");
+ const monthLabel=new Intl.DateTimeFormat("ja-JP",{year:"numeric",month:"long"}).format(moneyMonth);
+ return '<div class="section-intro"><h2>お金の流れを見える化しよう</h2><p>収入と支出を記録して、毎月のお金の使い方を確認できます。</p></div>'+
+ '<section class="content-card money-month-bar"><button type="button" id="moneyPrevMonth" aria-label="前の月">‹</button><strong>'+monthLabel+'</strong><button type="button" id="moneyNextMonth" aria-label="次の月">›</button><button type="button" id="moneyThisMonth">今月</button></section>'+
+ '<div class="money-summary-grid"><article class="money-summary-card"><span>収入</span><strong class="income">'+moneyFormat(income)+'</strong></article><article class="money-summary-card"><span>支出</span><strong class="expense">'+moneyFormat(expense)+'</strong></article><article class="money-summary-card"><span>収支</span><strong class="'+(balance>=0?"income":"expense")+'">'+(balance>0?"+":"")+moneyFormat(balance)+'</strong></article></div>'+
+ '<section class="content-card money-form-card"><div class="card-heading"><h3 id="moneyFormHeading">'+(editingMoneyId?"記録を編集":"収支を記録")+'</h3><span class="card-hint">ADD TRANSACTION</span></div>'+
+ '<form id="moneyForm" class="money-form"><div class="money-form-type"><label><input type="radio" name="moneyType" value="expense" checked> 支出</label><label><input type="radio" name="moneyType" value="income"> 収入</label></div>'+
+ '<div class="money-form-grid"><div><label for="moneyTitle">内容</label><input id="moneyTitle" maxlength="60" required placeholder="例：昼ごはん"></div><div><label for="moneyAmount">金額（円）</label><input id="moneyAmount" type="number" min="1" max="99999999" step="1" required placeholder="500"></div><div><label for="moneyDate">日付</label><input id="moneyDate" type="date" required value="'+dateKey(new Date())+'"></div><div><label for="moneyCategory">カテゴリー</label><select id="moneyCategory">'+moneyCategories.expense.map(c=>'<option value="'+c+'">'+c+'</option>').join("")+'</select></div></div>'+
+ '<label for="moneyNote">メモ（任意）</label><textarea id="moneyNote" rows="2" maxlength="200" placeholder="買ったものや補足など"></textarea><div class="money-form-actions"><button type="submit" class="primary-button" id="moneySubmit">'+(editingMoneyId?"変更を保存":"記録を追加")+'</button><button type="button" class="secondary-button '+(editingMoneyId?"":"hidden")+'" id="moneyCancel">キャンセル</button></div></form></section>'+
+ '<div class="money-detail-grid"><section class="content-card money-breakdown-card"><div class="card-heading"><h3>支出の内訳</h3><span class="card-hint">BY CATEGORY</span></div>'+(bars||'<div class="schedule-empty">この月の支出はまだありません。</div>')+'</section>'+
+ '<section class="content-card money-history-card"><div class="card-heading"><h3>取引履歴</h3><span class="card-hint">'+items.length+' RECORDS</span></div><div class="money-history-list">'+(rows||'<div class="schedule-empty">記録はまだありません。<br>上から最初の収支を登録しましょう。</div>')+'</div></section></div>';
+}
+async function loadMoney(){
+ const token=++moneyLoadToken;if(!currentUser)return;
+ try{const snap=await getDocs(moneyCollection());if(token!==moneyLoadToken)return;moneyItems=snap.docs.map(d=>({id:d.id,...d.data()}));$("pageContent").innerHTML=renderMoney();bindMoneyEvents();}
+ catch(error){console.error("Money load failed:",error);showToast("お金の記録を読み込めませんでした。Firestoreルールを確認してください。");}
+}
+function bindMoneyEvents(){
+ $("moneyPrevMonth")?.addEventListener("click",()=>{moneyMonth=new Date(moneyMonth.getFullYear(),moneyMonth.getMonth()-1,1);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();});
+ $("moneyNextMonth")?.addEventListener("click",()=>{moneyMonth=new Date(moneyMonth.getFullYear(),moneyMonth.getMonth()+1,1);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();});
+ $("moneyThisMonth")?.addEventListener("click",()=>{moneyMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();});
+ const typeInputs=document.querySelectorAll('input[name="moneyType"]');
+ const updateCategories=()=>{const type=document.querySelector('input[name="moneyType"]:checked')?.value||"expense";$("moneyCategory").innerHTML=moneyCategories[type].map(c=>'<option value="'+c+'">'+c+'</option>').join("");};
+ typeInputs.forEach(input=>input.addEventListener("change",updateCategories));
+ $("moneyForm")?.addEventListener("submit",async event=>{event.preventDefault();const type=document.querySelector('input[name="moneyType"]:checked')?.value||"expense";const amount=Number($("moneyAmount").value);const title=$("moneyTitle").value.trim();const date=$("moneyDate").value;if(!title||!date||!Number.isSafeInteger(amount)||amount<1)return showToast("内容・日付・金額を確認してください。");
+ const payload={type,title,amount,date,category:$("moneyCategory").value,note:$("moneyNote").value.trim(),updatedAt:serverTimestamp()};const btn=$("moneySubmit");btn.disabled=true;btn.textContent="保存中...";
+ try{if(editingMoneyId){const id=editingMoneyId;await updateDoc(doc(db,"users",currentUser.uid,"transactions",id),payload);moneyItems=moneyItems.map(x=>x.id===id?{...x,...payload}:x);showToast("記録を更新しました");}
+ else{const ref=await addDoc(moneyCollection(),{...payload,createdAt:serverTimestamp()});moneyItems.push({id:ref.id,...payload});showToast("収支を記録しました");}
+ editingMoneyId=null;$("pageContent").innerHTML=renderMoney();bindMoneyEvents();}
+ catch(error){console.error("Money save failed:",error);showToast("保存できませんでした。Firestoreルールを確認してください。");btn.disabled=false;btn.textContent=editingMoneyId?"変更を保存":"記録を追加";}
+ });
+ $("moneyCancel")?.addEventListener("click",()=>{editingMoneyId=null;$("pageContent").innerHTML=renderMoney();bindMoneyEvents();});
+ document.querySelectorAll("[data-money-edit]").forEach(button=>button.addEventListener("click",()=>{const item=moneyItems.find(x=>x.id===button.dataset.moneyEdit);if(!item)return;editingMoneyId=item.id;document.querySelector('input[name="moneyType"][value="'+item.type+'"]').checked=true;updateCategories();$("moneyTitle").value=item.title||"";$("moneyAmount").value=item.amount||"";$("moneyDate").value=item.date||dateKey(new Date());$("moneyCategory").value=item.category||"その他";$("moneyNote").value=item.note||"";$("moneyFormHeading").textContent="記録を編集";$("moneySubmit").textContent="変更を保存";$("moneyCancel").classList.remove("hidden");$("moneyForm").scrollIntoView({behavior:"smooth",block:"center"});}));
+ document.querySelectorAll("[data-money-delete]").forEach(button=>button.addEventListener("click",async()=>{const item=moneyItems.find(x=>x.id===button.dataset.moneyDelete);if(!item||!confirm("「"+item.title+"」の記録を削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"transactions",item.id));moneyItems=moneyItems.filter(x=>x.id!==item.id);$("pageContent").innerHTML=renderMoney();bindMoneyEvents();showToast("記録を削除しました");}catch(error){console.error(error);showToast("削除できませんでした。");}}));
+}
+
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
   $("pageEyebrow").textContent = config.eyebrow;
   document.querySelectorAll(".nav-item[data-page]").forEach(item => item.classList.toggle("active", item.dataset.page === page));
-  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : page === "habits" ? renderHabits() : `
+  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : page === "habits" ? renderHabits() : page === "money" ? renderMoney() : `
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
   if (page === "settings") bindSettingsEvents();
   if (page === "tasks") bindTaskEvents();
   if (page === "habits") { habitTab="habits"; editingHabitId=null; editingGoalId=null; loadHabits(); }
+  if (page === "money") { editingMoneyId=null; loadMoney(); }
   if (page === "schedule") { scheduleMode="personal"; selectedSharedGroup=null; stopSharedEvents(); loadSchedule(); }
 }
 async function loadProfile(user) {
