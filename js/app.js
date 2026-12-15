@@ -1,6 +1,6 @@
 import { auth, db } from "./firebase.js";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const pages = {
@@ -16,6 +16,10 @@ let currentUser = null;
 let profileData = { displayName: "", bio: "", avatar: "🙂", avatarImage: "" };
 const THEME_KEY = "lify-theme";
 let selectedAvatarImage = "";
+let taskItems = [];
+let taskFilter = "all";
+let editingTaskId = null;
+let taskLoadToken = 0;
 let toastTimer;
 
 function showToast(message) {
@@ -158,16 +162,81 @@ function bindSettingsEvents() {
 }
 function updateAvatarElement(element,imageData,emoji){element.replaceChildren();if(imageData){const img=document.createElement("img");img.src=imageData;img.alt="プロフィール画像";element.append(img);element.classList.add("has-profile-image");}else{element.classList.remove("has-profile-image");element.textContent=emoji||"🙂";}}
 function updateProfileDisplay(){const name=profileData.displayName||currentUser?.displayName||"ユーザー",avatar=profileData.avatar||"🙂";$("sidebarName").textContent=name;$("sidebarEmail").textContent=currentUser?.email||"";updateAvatarElement($("avatarInitial"),profileData.avatarImage,avatar);updateAvatarElement($("topAvatar"),profileData.avatarImage,avatar);}
+
+function taskCollection() { return collection(db, "users", currentUser.uid, "tasks"); }
+function formatTaskDate(value) { if (!value) return "期限なし"; return new Intl.DateTimeFormat("ja-JP", { month: "short", day: "numeric" }).format(new Date(value + "T00:00:00")); }
+function taskIsOverdue(task) { return !task.completed && task.dueDate && task.dueDate < new Date().toLocaleDateString("sv-SE"); }
+function renderTaskList() {
+  const list = $("taskList"); if (!list) return;
+  const filtered = taskItems.filter(task => taskFilter === "all" || (taskFilter === "active" && !task.completed) || (taskFilter === "completed" && task.completed)).sort((a,b) => {
+    if (a.completed !== b.completed) return Number(a.completed)-Number(b.completed);
+    if (!a.dueDate && b.dueDate) return 1; if (a.dueDate && !b.dueDate) return -1;
+    if (a.dueDate !== b.dueDate) return (a.dueDate||"").localeCompare(b.dueDate||"");
+    const rank={high:0,medium:1,low:2}; return (rank[a.priority]??1)-(rank[b.priority]??1);
+  });
+  $("taskCountActive").textContent=taskItems.filter(t=>!t.completed).length;
+  $("taskCountDone").textContent=taskItems.filter(t=>t.completed).length;
+  $("taskCountOverdue").textContent=taskItems.filter(taskIsOverdue).length;
+  document.querySelectorAll("[data-task-filter]").forEach(button=>button.classList.toggle("selected",button.dataset.taskFilter===taskFilter));
+  if(!filtered.length){list.innerHTML=`<div class="task-empty"><span>✓</span><strong>${taskFilter==="completed"?"完了したタスクはありません":taskFilter==="active"?"未完了のタスクはありません":"タスクはまだありません"}</strong><p>上のフォームから、最初のタスクを追加してみましょう。</p></div>`;return;}
+  const categories={personal:"個人",study:"勉強",work:"作業",life:"生活",other:"その他"};
+  list.innerHTML=filtered.map(task=>`
+    <article class="task-row ${task.completed?"is-completed":""} ${taskIsOverdue(task)?"is-overdue":""}">
+      <label class="task-check-wrap" aria-label="タスクを完了にする"><input type="checkbox" data-task-toggle="${escapeHtml(task.id)}" ${task.completed?"checked":""}><span class="task-check"></span></label>
+      <div class="task-main"><div class="task-title-line"><strong>${escapeHtml(task.title)}</strong><span class="task-priority priority-${escapeHtml(task.priority||"medium")}">${task.priority==="high"?"高":task.priority==="low"?"低":"中"}</span></div>
+      ${task.description?`<p class="task-description">${escapeHtml(task.description)}</p>`:""}
+      <div class="task-meta"><span>${categories[task.category]||"その他"}</span><span class="${taskIsOverdue(task)?"overdue-text":""}">${task.dueDate?(taskIsOverdue(task)?"期限超過 · ":"期限 · ")+formatTaskDate(task.dueDate):"期限なし"}</span></div></div>
+      <div class="task-actions"><button type="button" data-task-edit="${escapeHtml(task.id)}">編集</button><button type="button" data-task-delete="${escapeHtml(task.id)}">削除</button></div>
+    </article>`).join("");
+  list.querySelectorAll("[data-task-toggle]").forEach(input=>input.addEventListener("change",()=>updateTask(input.dataset.taskToggle,{completed:input.checked})));
+  list.querySelectorAll("[data-task-edit]").forEach(button=>button.addEventListener("click",()=>beginTaskEdit(button.dataset.taskEdit)));
+  list.querySelectorAll("[data-task-delete]").forEach(button=>button.addEventListener("click",()=>removeTask(button.dataset.taskDelete)));
+}
+async function loadTasks() {
+  const token=++taskLoadToken; const list=$("taskList"); if(list)list.innerHTML='<div class="task-loading">タスクを読み込んでいます...</div>';
+  try{const snapshot=await getDocs(taskCollection());if(token!==taskLoadToken||!$("taskList"))return;taskItems=snapshot.docs.map(item=>({id:item.id,...item.data()}));renderTaskList();}
+  catch(error){console.error("Task load failed:",error);if(token===taskLoadToken&&$("taskList"))$("taskList").innerHTML='<div class="task-empty"><strong>タスクを読み込めませんでした</strong><p>Firestoreルールで tasks が許可されているか確認してください。</p></div>';}
+}
+function resetTaskForm(){editingTaskId=null;$("taskForm")?.reset();$("taskFormTitle").textContent="新しいタスク";$("taskSubmitButton").textContent="タスクを追加";$("taskCancelEdit").classList.add("hidden");$("taskPriority").value="medium";$("taskCategory").value="personal";}
+function beginTaskEdit(id){const task=taskItems.find(item=>item.id===id);if(!task)return;editingTaskId=id;$("taskTitle").value=task.title||"";$("taskDescription").value=task.description||"";$("taskDueDate").value=task.dueDate||"";$("taskPriority").value=task.priority||"medium";$("taskCategory").value=task.category||"personal";$("taskFormTitle").textContent="タスクを編集";$("taskSubmitButton").textContent="変更を保存";$("taskCancelEdit").classList.remove("hidden");$("taskTitle").focus();$("taskForm").scrollIntoView({behavior:"smooth",block:"center"});}
+async function updateTask(id,changes){try{await updateDoc(doc(db,"users",currentUser.uid,"tasks",id),{...changes,updatedAt:serverTimestamp()});taskItems=taskItems.map(task=>task.id===id?{...task,...changes}:task);renderTaskList();showToast(changes.completed===true?"タスクを完了しました":changes.completed===false?"未完了に戻しました":"タスクを更新しました");}catch(error){console.error("Task update failed:",error);showToast("更新できませんでした。通信状態を確認してください。");await loadTasks();}}
+async function removeTask(id){const task=taskItems.find(item=>item.id===id);if(!task||!confirm("「"+task.title+"」を削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"tasks",id));taskItems=taskItems.filter(item=>item.id!==id);renderTaskList();showToast("タスクを削除しました");}catch(error){console.error("Task delete failed:",error);showToast("削除できませんでした。通信状態を確認してください。");}}
+function renderTasks(){taskFilter="all";editingTaskId=null;return `
+  <div class="section-intro"><h2>やることを整理しよう</h2><p>タスクを登録して、期限や優先度を確認しながら進められます。</p></div>
+  <div class="task-summary"><article class="task-summary-card"><span>未完了</span><strong id="taskCountActive">—</strong></article><article class="task-summary-card"><span>完了済み</span><strong id="taskCountDone">—</strong></article><article class="task-summary-card"><span>期限超過</span><strong id="taskCountOverdue">—</strong></article></div>
+  <section class="content-card task-form-card"><div class="card-heading"><h3 id="taskFormTitle">新しいタスク</h3><span class="card-hint">ADD A TASK</span></div><form id="taskForm" class="task-form">
+    <label for="taskTitle">タスク名 <span class="required-mark">必須</span></label><input id="taskTitle" type="text" maxlength="80" placeholder="例：数学の問題集を進める" required>
+    <label for="taskDescription">メモ（任意）</label><textarea id="taskDescription" rows="2" maxlength="300" placeholder="内容や補足を書いておく"></textarea>
+    <div class="task-form-grid"><div><label for="taskDueDate">期限</label><input id="taskDueDate" type="date"></div><div><label for="taskPriority">優先度</label><select id="taskPriority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><div><label for="taskCategory">カテゴリー</label><select id="taskCategory"><option value="personal">個人</option><option value="study">勉強</option><option value="work">作業</option><option value="life">生活</option><option value="other">その他</option></select></div></div>
+    <div class="task-form-actions"><button class="primary-button" id="taskSubmitButton" type="submit">タスクを追加</button><button class="secondary-button hidden" id="taskCancelEdit" type="button">編集をキャンセル</button></div>
+  </form></section>
+  <section class="task-list-section"><div class="task-list-heading"><div><h3>タスク一覧</h3><p>期限が近いもの、優先度が高いものから表示します。</p></div><div class="task-filters"><button type="button" class="selected" data-task-filter="all">すべて</button><button type="button" data-task-filter="active">未完了</button><button type="button" data-task-filter="completed">完了済み</button></div></div><div id="taskList" class="task-list"><div class="task-loading">タスクを読み込んでいます...</div></div></section>`;}
+function bindTaskEvents(){
+  $("taskForm")?.addEventListener("submit",async event=>{event.preventDefault();if(!currentUser)return;const title=$("taskTitle").value.trim();if(!title)return showToast("タスク名を入力してください。");
+    const payload={title,description:$("taskDescription").value.trim(),dueDate:$("taskDueDate").value||"",priority:$("taskPriority").value,category:$("taskCategory").value,updatedAt:serverTimestamp()};
+    const submit=$("taskSubmitButton");submit.disabled=true;submit.textContent="保存中...";
+    try{if(editingTaskId){const id=editingTaskId;await updateDoc(doc(db,"users",currentUser.uid,"tasks",id),payload);taskItems=taskItems.map(task=>task.id===id?{...task,...payload}:task);showToast("タスクを更新しました");}
+      else{const created=await addDoc(taskCollection(),{...payload,completed:false,createdAt:serverTimestamp()});taskItems.unshift({id:created.id,...payload,completed:false});showToast("タスクを追加しました");}
+      resetTaskForm();renderTaskList();
+    }catch(error){console.error("Task save failed:",error);showToast("保存できませんでした。Firestoreルールを確認してください。");}
+    finally{submit.disabled=false;submit.textContent=editingTaskId?"変更を保存":"タスクを追加";}
+  });
+  $("taskCancelEdit")?.addEventListener("click",resetTaskForm);
+  document.querySelectorAll("[data-task-filter]").forEach(button=>button.addEventListener("click",()=>{taskFilter=button.dataset.taskFilter;renderTaskList();}));
+  loadTasks();
+}
+
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
   $("pageEyebrow").textContent = config.eyebrow;
   document.querySelectorAll(".nav-item[data-page]").forEach(item => item.classList.toggle("active", item.dataset.page === page));
-  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : `
+  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : `
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
   if (page === "settings") bindSettingsEvents();
+  if (page === "tasks") bindTaskEvents();
 }
 async function loadProfile(user) {
   const ref = doc(db, "users", user.uid);
