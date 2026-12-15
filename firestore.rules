@@ -31,7 +31,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.inviteCode is string;
-      allow get, list: if isSharedMember(groupId);
+      allow get, list: if signedIn() && request.auth.uid in resource.data.memberUids;
       allow update: if signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids','joinCode'])
           && request.resource.data.memberUids.hasAll(resource.data.memberUids)
@@ -40,7 +40,7 @@ service cloud.firestore {
           && request.resource.data.memberUids.hasAny([request.auth.uid])
           && request.resource.data.joinCode is string
           && exists(/databases/$(database)/documents/inviteCodes/$(request.resource.data.joinCode))
-          && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.joinCode)).data.groupId == groupId);
+          && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.joinCode)).data.groupId == groupId;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
       match /events/{eventId} {
         allow read, create, update, delete: if isSharedMember(groupId);
