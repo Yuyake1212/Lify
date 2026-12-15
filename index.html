@@ -54,7 +54,8 @@
       <div class="sidebar-bottom">
         <div class="side-label">ACCOUNT</div>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>設定</button>
-        <div class="profile-mini"><div id="avatarInitial" class="avatar">U</div><div class="profile-copy"><strong id="sidebarName">ユーザー</strong><small id="sidebarEmail"></small></div><button id="logoutButton" class="icon-button" title="ログアウト" aria-label="ログアウト">↗</button></div>
+        <div class="profile-mini"><button id="profileMenuTrigger" class="profile-trigger" type="button" aria-expanded="false" aria-controls="profileMenu"><div id="avatarInitial" class="avatar">U</div><span class="profile-copy"><strong id="sidebarName">ユーザー</strong><small id="sidebarEmail"></small></span><span class="profile-menu-chevron">⌃</span></button><div id="profileMenu" class="profile-menu hidden"><button type="button" data-profile-action="settings">⚙　設定</button><button type="button" data-profile-action="logout">↗　ログアウト</button></div></div>
+        <button id="mobileProfileTrigger" class="mobile-profile-trigger" type="button" aria-label="プロフィールと設定を開く">☺<span>設定</span></button>
       </div>
     </aside>
     <main class="main-area">
