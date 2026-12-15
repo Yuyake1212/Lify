@@ -17,6 +17,7 @@ const pages = {
 };
 let isRegister = false;
 let currentUser = null;
+let authStateVersion = 0;
 let profileData = { displayName: "", bio: "", avatar: "🙂", avatarImage: "" };
 const THEME_KEY = "lify-theme";
 let selectedAvatarImage = "";
@@ -85,7 +86,10 @@ function friendlyAuthError(error) {
     "auth/invalid-credential": "メールアドレスまたはパスワードが正しくありません。",
     "auth/email-already-in-use": "このメールアドレスはすでに登録されています。",
     "auth/weak-password": "パスワードは6文字以上にしてください。",
-    "auth/too-many-requests": "試行回数が多すぎます。少し時間をおいてください。"
+    "auth/too-many-requests": "試行回数が多すぎます。少し時間をおいてください。",
+    "auth/network-request-failed": "通信に失敗しました。ネットワークを確認してもう一度お試しください。",
+    "auth/user-disabled": "このアカウントは現在利用できません。",
+    "auth/operation-not-allowed": "このログイン方法はFirebaseで有効になっていません。"
   };
   return messages[error.code] || "処理に失敗しました。入力内容とFirebaseの設定を確認してください。";
 }
@@ -115,7 +119,10 @@ $("authForm").addEventListener("submit", async (event) => {
     $("authSubmit").textContent = isRegister ? "アカウントを作成" : "ログイン";
   }
 });
-async function logout() { await signOut(auth); showToast("ログアウトしました"); }
+async function logout() {
+  try { await signOut(auth); }
+  catch (error) { console.error("Logout failed:", error); showToast("ログアウトできませんでした。通信状態を確認してください。"); }
+}
 $("profileMenuTrigger")?.addEventListener("click", () => { const menu=$("profileMenu"); const opening=menu.classList.contains("hidden"); menu.classList.toggle("hidden",!opening); $("profileMenuTrigger").setAttribute("aria-expanded",String(opening)); });
 $("profileMenu")?.querySelectorAll("[data-profile-action]").forEach(button=>button.addEventListener("click",async()=>{ $("profileMenu").classList.add("hidden"); $("profileMenuTrigger").setAttribute("aria-expanded","false"); if(button.dataset.profileAction==="settings") renderPage("settings"); if(button.dataset.profileAction==="logout") await logout(); }));
 $("mobileProfileTrigger")?.addEventListener("click",()=>renderPage("settings"));
@@ -276,12 +283,12 @@ function renderTasks(){taskFilter="all";editingTaskId=null;return `
 function bindTaskEvents(){
   $("taskForm")?.addEventListener("submit",async event=>{event.preventDefault();if(!currentUser)return;const title=$("taskTitle").value.trim();if(!title)return showToast("タスク名を入力してください。");
     const payload={title,description:$("taskDescription").value.trim(),dueDate:$("taskDueDate").value||"",priority:$("taskPriority").value,category:$("taskCategory").value,updatedAt:serverTimestamp()};
-    const submit=$("taskSubmitButton");submit.disabled=true;submit.textContent="保存中...";
+    const submit=$("taskSubmitButton");const wasEditing=Boolean(editingTaskId);submit.disabled=true;submit.textContent="保存中...";
     try{if(editingTaskId){const id=editingTaskId;await updateDoc(doc(db,"users",currentUser.uid,"tasks",id),payload);taskItems=taskItems.map(task=>task.id===id?{...task,...payload}:task);showToast("タスクを更新しました");}
       else{const created=await addDoc(taskCollection(),{...payload,completed:false,createdAt:serverTimestamp()});taskItems.unshift({id:created.id,...payload,completed:false});showToast("タスクを追加しました");}
       resetTaskForm();renderTaskList();
     }catch(error){console.error("Task save failed:",error);showToast("保存できませんでした。Firestoreルールを確認してください。");}
-    finally{submit.disabled=false;submit.textContent=editingTaskId?"変更を保存":"タスクを追加";}
+    finally{submit.disabled=false;submit.textContent=wasEditing?"変更を保存":"タスクを追加";}
   });
   $("taskCancelEdit")?.addEventListener("click",resetTaskForm);
   document.querySelectorAll("[data-task-filter]").forEach(button=>button.addEventListener("click",()=>{taskFilter=button.dataset.taskFilter;renderTaskList();}));
@@ -554,21 +561,33 @@ async function loadProfile(user) {
 }
 $("todayLabel").textContent = dateLabel();
 onAuthStateChanged(auth, async (user) => {
+  const version = ++authStateVersion;
   currentUser = user;
   if (!user) {
     stopSharedEvents();
+    profileData = { displayName: "", bio: "", avatar: "🙂", avatarImage: "" };
+    selectedAvatarImage = "";
+    habitItems = []; habitDoneIds = new Set(); goalItems = [];
+    taskItems = []; scheduleItems = []; sharedEvents = [];
     showScreen("auth");
     setAuthMode(false);
     return;
   }
+  showScreen("loading");
   try {
     await loadProfile(user);
+    if (version !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     showScreen("app");
     renderPage("home");
   } catch (error) {
+    if (version !== authStateVersion || auth.currentUser?.uid !== user.uid) return;
     console.error("Profile load failed:", error);
     showScreen("app");
     renderPage("home");
-    showToast("プロフィールの読み込みに失敗しました。Firestoreルールを確認してください。");
+    showToast("プロフィールを読み込めませんでした。通信状態を確認して再読み込みしてください。");
   }
+}, error => {
+  console.error("Authentication state error:", error);
+  showScreen(auth.currentUser ? "app" : "auth");
+  showToast("ログイン状態を確認できませんでした。ページを再読み込みしてください。");
 });
