@@ -13,7 +13,9 @@ const pages = {
 };
 let isRegister = false;
 let currentUser = null;
-let profileData = { displayName: "", bio: "", avatar: "🙂" };
+let profileData = { displayName: "", bio: "", avatar: "🙂", avatarImage: "" };
+const THEME_KEY = "lify-theme";
+let selectedAvatarImage = "";
 let toastTimer;
 
 function showToast(message) {
@@ -77,10 +79,13 @@ $("authForm").addEventListener("submit", async (event) => {
     $("authSubmit").textContent = isRegister ? "アカウントを作成" : "ログイン";
   }
 });
-$("logoutButton").addEventListener("click", async () => {
-  await signOut(auth);
-  showToast("ログアウトしました");
-});
+async function logout() { await signOut(auth); showToast("ログアウトしました"); }
+$("profileMenuTrigger")?.addEventListener("click", () => { const menu=$("profileMenu"); const opening=menu.classList.contains("hidden"); menu.classList.toggle("hidden",!opening); $("profileMenuTrigger").setAttribute("aria-expanded",String(opening)); });
+$("profileMenu")?.querySelectorAll("[data-profile-action]").forEach(button=>button.addEventListener("click",async()=>{ $("profileMenu").classList.add("hidden"); $("profileMenuTrigger").setAttribute("aria-expanded","false"); if(button.dataset.profileAction==="settings") renderPage("settings"); if(button.dataset.profileAction==="logout") await logout(); }));
+$("mobileProfileTrigger")?.addEventListener("click",()=>renderPage("settings"));
+document.addEventListener("click",event=>{ if(!event.target.closest(".profile-mini")){ $("profileMenu")?.classList.add("hidden"); $("profileMenuTrigger")?.setAttribute("aria-expanded","false"); }});
+function applyTheme(theme){ const value=theme==="light"?"light":"dark"; document.documentElement.dataset.theme=value; localStorage.setItem(THEME_KEY,value); }
+applyTheme(localStorage.getItem(THEME_KEY)||"dark");
 document.querySelectorAll("[data-page]").forEach(button => {
   button.addEventListener("click", (event) => {
     event.preventDefault();
@@ -123,87 +128,36 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 function renderSettings() {
-  const icons = ["🙂", "😎", "🐱", "🐶", "🐼", "🦊", "🐸", "🐧", "🌸", "⭐", "🚀", "🎮"];
-  return `
-    <div class="section-intro"><h2>自分のプロフィール</h2><p>プロフィールやアカウント情報を管理できます。変更内容は自分のアカウントに保存されます。</p></div>
-    <section class="content-card settings-card">
-      <div class="settings-profile-preview">
-        <div class="profile-avatar-large" id="profileAvatarPreview">${escapeHtml(profileData.avatar || "🙂")}</div>
-        <div><strong id="profileNamePreview">${escapeHtml(profileData.displayName || currentUser?.displayName || "ユーザー")}</strong><p>あなたのプロフィール</p></div>
-      </div>
-      <form id="profileForm" class="settings-form">
-        <label for="profileDisplayName">表示名</label>
-        <input id="profileDisplayName" type="text" maxlength="24" required value="${escapeHtml(profileData.displayName || currentUser?.displayName || "")}" placeholder="表示名を入力">
-        <label>プロフィールアイコン</label>
-        <div class="avatar-picker">${icons.map(icon => `<button type="button" class="avatar-choice ${(profileData.avatar || "🙂") === icon ? "selected" : ""}" data-avatar="${icon}" aria-label="アイコン ${icon}">${icon}</button>`).join("")}</div>
-        <input id="profileAvatar" type="hidden" value="${escapeHtml(profileData.avatar || "🙂")}">
-        <label for="profileBio">自己紹介</label>
-        <textarea id="profileBio" maxlength="160" rows="3" placeholder="好きなことや、自分について書いてみましょう">${escapeHtml(profileData.bio || "")}</textarea>
-        <p class="field-hint">自己紹介は160文字まで入力できます。</p>
-        <button class="primary-button settings-save" type="submit" id="profileSaveButton">プロフィールを保存</button>
-      </form>
-    </section>
-    <section class="content-card account-card">
-      <div class="card-heading"><h3>アカウント情報</h3><span class="card-hint">ACCOUNT</span></div>
-      <div class="account-row"><span>メールアドレス</span><strong>${escapeHtml(currentUser?.email || "未設定")}</strong></div>
-      <div class="account-row"><span>アカウント作成日</span><strong>${currentUser?.metadata?.creationTime ? escapeHtml(new Date(currentUser.metadata.creationTime).toLocaleDateString("ja-JP")) : "—"}</strong></div>
-      <p class="field-hint">メールアドレスの変更やパスワードの再設定は、今後のアップデートで追加予定です。</p>
-    </section>
-    <section class="content-card logout-card">
-      <div><h3>ログアウト</h3><p>この端末でのログインを終了します。</p></div>
-      <button type="button" class="secondary-button" id="settingsLogoutButton">ログアウト</button>
-    </section>`;
+ const icons=["🙂","😎","🐱","🐶","🐼","🦊","🐸","🐧","🌸","⭐","🚀","🎮"], theme=document.documentElement.dataset.theme||"dark";
+ const avatarPreview=profileData.avatarImage?'<img src="'+profileData.avatarImage+'" alt="プロフィール画像">':escapeHtml(profileData.avatar||"🙂");
+ return `
+ <div class="section-intro"><h2>設定</h2><p>プロフィールやアプリの表示を自分好みに変更できます。</p></div>
+ <section class="content-card settings-card"><div class="card-heading"><h3>プロフィール</h3><span class="card-hint">PROFILE</span></div>
+ <div class="settings-profile-preview"><div class="profile-avatar-large" id="profileAvatarPreview">${avatarPreview}</div><div><strong id="profileNamePreview">${escapeHtml(profileData.displayName||currentUser?.displayName||"ユーザー")}</strong><p>あなたのプロフィール</p></div></div>
+ <form id="profileForm" class="settings-form"><label for="profileDisplayName">表示名</label><input id="profileDisplayName" type="text" maxlength="24" required value="${escapeHtml(profileData.displayName||currentUser?.displayName||"")}" placeholder="表示名を入力">
+ <label>プロフィール画像</label><div class="avatar-upload-row"><label class="secondary-button upload-button" for="profileImageFile">画像をアップロード</label><input id="profileImageFile" class="file-input" type="file" accept="image/png,image/jpeg,image/webp"><button type="button" class="text-button" id="removeProfileImage">画像を削除</button></div><p class="field-hint">JPG・PNG・WebPに対応。画像は自動で圧縮して保存します。</p>
+ <label>またはアイコンを選択</label><div class="avatar-picker">${icons.map(icon=>`<button type="button" class="avatar-choice ${!profileData.avatarImage&&(profileData.avatar||"🙂")===icon?"selected":""}" data-avatar="${icon}" aria-label="アイコン ${icon}">${icon}</button>`).join("")}</div><input id="profileAvatar" type="hidden" value="${escapeHtml(profileData.avatar||"🙂")}">
+ <label for="profileBio">自己紹介</label><textarea id="profileBio" maxlength="160" rows="3" placeholder="好きなことや、自分について書いてみましょう">${escapeHtml(profileData.bio||"")}</textarea><p class="field-hint">自己紹介は160文字まで入力できます。</p><button class="primary-button settings-save" type="submit" id="profileSaveButton">プロフィールを保存</button></form></section>
+ <section class="content-card settings-card theme-card"><div class="card-heading"><h3>テーマ</h3><span class="card-hint">APPEARANCE</span></div><p class="theme-description">Lify全体の表示テーマを切り替えます。</p><div class="theme-options">
+ <button type="button" class="theme-option ${theme==="light"?"selected":""}" data-theme-choice="light"><span class="theme-swatch light-swatch">☀</span><strong>ライト</strong><small>明るい背景</small></button>
+ <button type="button" class="theme-option ${theme==="dark"?"selected":""}" data-theme-choice="dark"><span class="theme-swatch dark-swatch">☾</span><strong>ダーク</strong><small>落ち着いた背景</small></button></div></section>
+ <section class="content-card account-card"><div class="card-heading"><h3>アカウント情報</h3><span class="card-hint">ACCOUNT</span></div><div class="account-row"><span>メールアドレス</span><strong>${escapeHtml(currentUser?.email||"未設定")}</strong></div><div class="account-row"><span>アカウント作成日</span><strong>${currentUser?.metadata?.creationTime?escapeHtml(new Date(currentUser.metadata.creationTime).toLocaleDateString("ja-JP")):"—"}</strong></div></section>
+ <section class="content-card logout-card"><div><h3>ログアウト</h3><p>この端末でのログインを終了します。</p></div><button type="button" class="secondary-button" id="settingsLogoutButton">ログアウト</button></section>`;
 }
 function bindSettingsEvents() {
-  const form = $("profileForm");
-  if (!form) return;
-  form.querySelectorAll("[data-avatar]").forEach(button => button.addEventListener("click", () => {
-    $("profileAvatar").value = button.dataset.avatar;
-    $("profileAvatarPreview").textContent = button.dataset.avatar;
-    form.querySelectorAll("[data-avatar]").forEach(item => item.classList.toggle("selected", item === button));
-  }));
-  $("profileDisplayName").addEventListener("input", event => {
-    $("profileNamePreview").textContent = event.target.value.trim() || "ユーザー";
-  });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!currentUser) return;
-    const displayName = $("profileDisplayName").value.trim();
-    const bio = $("profileBio").value.trim();
-    const avatar = $("profileAvatar").value || "🙂";
-    if (!displayName) return showToast("表示名を入力してください。");
-    const saveButton = $("profileSaveButton");
-    saveButton.disabled = true;
-    saveButton.textContent = "保存中...";
-    try {
-      await updateProfile(currentUser, { displayName });
-      await setDoc(doc(db, "users", currentUser.uid), {
-        displayName, bio, avatar, email: currentUser.email || "", updatedAt: serverTimestamp()
-      }, { merge: true });
-      profileData = { displayName, bio, avatar };
-      updateProfileDisplay();
-      showToast("プロフィールを保存しました");
-      renderPage("settings");
-    } catch (error) {
-      console.error("Profile save failed:", error);
-      showToast("保存できませんでした。Firestoreルールを確認してください。");
-      saveButton.disabled = false;
-      saveButton.textContent = "プロフィールを保存";
-    }
-  });
-  $("settingsLogoutButton")?.addEventListener("click", async () => {
-    await signOut(auth);
-    showToast("ログアウトしました");
-  });
+ const form=$("profileForm"); if(!form)return; selectedAvatarImage=profileData.avatarImage||"";
+ const preview=$("profileAvatarPreview");
+ const setPreview=data=>{preview.replaceChildren(); if(data){const img=document.createElement("img");img.src=data;img.alt="プロフィール画像";preview.append(img);}else preview.textContent=$("profileAvatar").value||"🙂";};
+ form.querySelectorAll("[data-avatar]").forEach(button=>button.addEventListener("click",()=>{$("profileAvatar").value=button.dataset.avatar;selectedAvatarImage="";$("profileImageFile").value="";setPreview("");form.querySelectorAll("[data-avatar]").forEach(x=>x.classList.toggle("selected",x===button));}));
+ $("profileImageFile").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;if(!["image/jpeg","image/png","image/webp"].includes(file.type)){showToast("JPG・PNG・WebP画像を選択してください。");event.target.value="";return;}try{const image=await createImageBitmap(file),scale=Math.min(1,320/Math.max(image.width,image.height)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);image.close?.();let data=canvas.toDataURL("image/jpeg",0.72);if(data.length>360000)data=canvas.toDataURL("image/jpeg",0.5);if(data.length>360000)throw new Error("image-too-large");selectedAvatarImage=data;setPreview(data);form.querySelectorAll("[data-avatar]").forEach(x=>x.classList.remove("selected"));showToast("画像を読み込みました。保存してください。");}catch(error){console.error(error);showToast("画像を読み込めませんでした。別の画像を試してください。");event.target.value="";}});
+ $("removeProfileImage").addEventListener("click",()=>{selectedAvatarImage="";$("profileImageFile").value="";setPreview("");});
+ $("profileDisplayName").addEventListener("input",event=>$("profileNamePreview").textContent=event.target.value.trim()||"ユーザー");
+ document.querySelectorAll("[data-theme-choice]").forEach(button=>button.addEventListener("click",()=>{applyTheme(button.dataset.themeChoice);document.querySelectorAll("[data-theme-choice]").forEach(x=>x.classList.toggle("selected",x===button));showToast(button.dataset.themeChoice==="light"?"ライトテーマに変更しました":"ダークテーマに変更しました");}));
+ form.addEventListener("submit",async event=>{event.preventDefault();if(!currentUser)return;const displayName=$("profileDisplayName").value.trim(),bio=$("profileBio").value.trim(),avatar=$("profileAvatar").value||"🙂";if(!displayName)return showToast("表示名を入力してください。");const save=$("profileSaveButton");save.disabled=true;save.textContent="保存中...";try{await updateProfile(currentUser,{displayName});await setDoc(doc(db,"users",currentUser.uid),{displayName,bio,avatar,avatarImage:selectedAvatarImage,email:currentUser.email||"",updatedAt:serverTimestamp()},{merge:true});profileData={displayName,bio,avatar,avatarImage:selectedAvatarImage};updateProfileDisplay();showToast("プロフィールを保存しました");renderPage("settings");}catch(error){console.error("Profile save failed:",error);showToast("保存できませんでした。Firestoreルールと画像サイズを確認してください。");save.disabled=false;save.textContent="プロフィールを保存";}});
+ $("settingsLogoutButton")?.addEventListener("click",logout);
 }
-function updateProfileDisplay() {
-  const name = profileData.displayName || currentUser?.displayName || "ユーザー";
-  const avatar = profileData.avatar || "🙂";
-  $("sidebarName").textContent = name;
-  $("sidebarEmail").textContent = currentUser?.email || "";
-  $("avatarInitial").textContent = avatar;
-  $("topAvatar").textContent = avatar;
-}
+function updateAvatarElement(element,imageData,emoji){element.replaceChildren();if(imageData){const img=document.createElement("img");img.src=imageData;img.alt="プロフィール画像";element.append(img);element.classList.add("has-profile-image");}else{element.classList.remove("has-profile-image");element.textContent=emoji||"🙂";}}
+function updateProfileDisplay(){const name=profileData.displayName||currentUser?.displayName||"ユーザー",avatar=profileData.avatar||"🙂";$("sidebarName").textContent=name;$("sidebarEmail").textContent=currentUser?.email||"";updateAvatarElement($("avatarInitial"),profileData.avatarImage,avatar);updateAvatarElement($("topAvatar"),profileData.avatarImage,avatar);}
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
@@ -225,7 +179,8 @@ async function loadProfile(user) {
   profileData = {
     displayName: profile.displayName || user.displayName || "ユーザー",
     bio: profile.bio || "",
-    avatar: profile.avatar || "🙂"
+    avatar: profile.avatar || "🙂",
+    avatarImage: typeof profile.avatarImage === "string" ? profile.avatarImage : ""
   };
   updateProfileDisplay();
 }
