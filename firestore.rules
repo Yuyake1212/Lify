@@ -9,15 +9,30 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // Each user's private profile and personal data.
-    // Shared calendars/lists will receive separate membership-based rules later.
+    // Private profile document.
     match /users/{uid} {
       allow read, create, update: if isOwner(uid);
       allow delete: if false;
 
+      // Private data collections. Unknown collection names are denied.
       match /{collection}/{documentId} {
-        allow read, create, update, delete: if isOwner(uid);
+        allow read, create, update, delete: if isOwner(uid)
+          && collection in [
+            'events',
+            'habits',
+            'habitLogs',
+            'transactions',
+            'tasks',
+            'goals',
+            'notes',
+            'settings'
+          ];
       }
+    }
+
+    // Shared spaces will be added with explicit membership checks.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
