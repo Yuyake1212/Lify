@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#0c1421">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
   <meta name="description" content="毎日の予定、習慣、目標、お金、タスクをまとめて管理するアプリ">
   <title>Lify</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -66,5 +71,6 @@
     </main>
   </div>
   <div id="toast" class="toast" role="status"></div>
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Lify offline support unavailable:",error)));}</script>
 </body>
 </html>
