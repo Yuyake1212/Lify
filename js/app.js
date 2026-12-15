@@ -466,7 +466,7 @@ function renderPage(page) {
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
-  if (page === "home") { bindHomePrefs(); loadHomePrefs().then(()=>loadDashboard()); }
+  if (page === "home") { bindHomePrefs(); loadHomePrefs().then(()=>loadDashboard().then(applyHomePrefs)); }
   if (page === "search") bindSearch();
   if (page === "trash") loadTrash();
   if (page === "settings") bindSettingsEvents();
