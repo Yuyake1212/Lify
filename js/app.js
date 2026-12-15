@@ -16,6 +16,14 @@ let currentUser = null;
 let profileData = { displayName: "", bio: "", avatar: "🙂", avatarImage: "" };
 const THEME_KEY = "lify-theme";
 let selectedAvatarImage = "";
+
+let habitItems=[];
+let habitDoneIds=new Set();
+let goalItems=[];
+let habitTab="habits";
+let editingHabitId=null;
+let editingGoalId=null;
+let habitLoadToken=0;
 let taskItems = [];
 let taskFilter = "all";
 let editingTaskId = null;
@@ -298,17 +306,56 @@ function bindScheduleEvents(){
  $("scheduleForm").addEventListener("submit",async event=>{event.preventDefault();const title=$("eventTitle").value.trim(),date=$("eventDate").value;if(!title||!date)return showToast("予定名と日付を入力してください。");const payload={title,date,time:$("eventTime").value||"",category:$("eventCategory").value,description:$("eventDescription").value.trim(),updatedAt:serverTimestamp()},btn=$("eventSubmitButton");btn.disabled=true;btn.textContent="保存中...";try{if(editingEventId){await updateDoc(doc(db,"users",currentUser.uid,"events",editingEventId),payload);scheduleItems=scheduleItems.map(x=>x.id===editingEventId?{...x,...payload}:x);showToast("予定を更新しました");}else{const ref=await addDoc(eventCollection(),{...payload,createdAt:serverTimestamp()});scheduleItems.push({id:ref.id,...payload});showToast("予定を追加しました");}selectedScheduleDate=date;scheduleMonth=dateFromKey(date);$("pageContent").innerHTML=renderSchedule();bindScheduleEvents();}catch(error){console.error("Event save failed:",error);showToast("保存できませんでした。Firestoreルールを確認してください。");btn.disabled=false;btn.textContent=editingEventId?"変更を保存":"予定を保存";}});
 }
 
+
+function habitCollection(){return collection(db,"users",currentUser.uid,"habits");}
+function habitLogCollection(){return collection(db,"users",currentUser.uid,"habitLogs");}
+function goalCollection(){return collection(db,"users",currentUser.uid,"goals");}
+function renderHabits(){
+ const today=dateKey(new Date());
+ const done=habitItems.filter(h=>habitDoneIds.has(h.id)).length;
+ const progress=habitItems.length?Math.round(done/habitItems.length*100):0;
+ const habitRows=habitItems.map(h=>`<article class="habit-row ${habitDoneIds.has(h.id)?"is-done":""}"><button type="button" class="habit-check ${habitDoneIds.has(h.id)?"checked":""}" data-habit-toggle="${escapeHtml(h.id)}" aria-label="${habitDoneIds.has(h.id)?"完了を取り消す":"習慣を完了にする"}">${habitDoneIds.has(h.id)?"✓":""}</button><div class="habit-row-main"><strong>${escapeHtml(h.title)}</strong>${h.description?`<p>${escapeHtml(h.description)}</p>`:""}<small>${escapeHtml(h.category||"毎日の習慣")}</small></div><div class="habit-row-actions"><button type="button" data-habit-edit="${escapeHtml(h.id)}">編集</button><button type="button" data-habit-delete="${escapeHtml(h.id)}">削除</button></div></article>`).join("");
+ const goals=goalItems.map(g=>`<article class="goal-row"><div class="goal-row-top"><div><strong>${escapeHtml(g.title)}</strong>${g.targetDate?`<small>目標日：${escapeHtml(g.targetDate)}</small>`:""}</div><span class="goal-percent">${Number(g.progress)||0}%</span></div>${g.description?`<p>${escapeHtml(g.description)}</p>`:""}<div class="goal-progress-track"><span style="width:${Math.max(0,Math.min(100,Number(g.progress)||0))}%"></span></div><div class="goal-row-bottom"><input type="range" min="0" max="100" step="5" value="${Math.max(0,Math.min(100,Number(g.progress)||0))}" data-goal-progress="${escapeHtml(g.id)}" aria-label="目標の進捗"><div class="goal-row-actions"><button type="button" data-goal-edit="${escapeHtml(g.id)}">編集</button><button type="button" data-goal-delete="${escapeHtml(g.id)}">削除</button></div></div></article>`).join("");
+ return `<div class="section-intro"><h2>習慣と目標を育てよう</h2><p>毎日の小さな行動を記録し、達成したいことの進み具合を見える化します。</p></div>
+ <div class="habit-tabs"><button type="button" data-habit-tab="habits" class="${habitTab==="habits"?"active":""}">毎日の習慣</button><button type="button" data-habit-tab="goals" class="${habitTab==="goals"?"active":""}">目標管理</button></div>
+ ${habitTab==="habits"?`<div class="habit-overview"><div><span class="card-hint">TODAY'S PROGRESS</span><strong>${done}<small> / ${habitItems.length} 完了</small></strong></div><div class="habit-progress-track"><span style="width:${progress}%"></span></div><span class="habit-progress-label">${progress}%</span></div>
+ <section class="content-card habit-form-card"><div class="card-heading"><h3>${editingHabitId?"習慣を編集":"新しい習慣を追加"}</h3><span class="card-hint">DAILY HABIT</span></div><form id="habitForm" class="habit-form"><div class="habit-form-fields"><div><label for="habitTitle">習慣名</label><input id="habitTitle" maxlength="60" required placeholder="例：毎日10分読書する"></div><div><label for="habitCategory">カテゴリー</label><select id="habitCategory"><option>勉強</option><option>健康</option><option>生活</option><option>趣味</option><option>その他</option></select></div></div><label for="habitDescription">メモ（任意）</label><input id="habitDescription" maxlength="160" placeholder="続けるための小さなコツなど"><div class="habit-form-actions"><button type="submit" class="primary-button" id="habitSubmit">${editingHabitId?"変更を保存":"習慣を追加"}</button><button type="button" class="secondary-button ${editingHabitId?"":"hidden"}" id="habitCancel">キャンセル</button></div></form></section>
+ <section class="content-card habit-list-card"><div class="card-heading"><h3>今日の習慣</h3><span class="card-hint">${new Intl.DateTimeFormat("ja-JP",{month:"long",day:"numeric",weekday:"short"}).format(new Date())}</span></div><div class="habit-list">${habitRows||'<div class="schedule-empty">まだ習慣がありません。<br>上から最初の習慣を追加しましょう。</div>'}</div></section>`:
+ `<section class="content-card goal-form-card"><div class="card-heading"><h3>${editingGoalId?"目標を編集":"新しい目標を設定"}</h3><span class="card-hint">SET A GOAL</span></div><form id="goalForm" class="goal-form"><div class="goal-form-fields"><div><label for="goalTitle">目標</label><input id="goalTitle" maxlength="80" required placeholder="例：英単語を300個覚える"></div><div><label for="goalDate">目標日（任意）</label><input id="goalDate" type="date"></div></div><label for="goalDescription">達成したい理由・メモ</label><textarea id="goalDescription" rows="2" maxlength="240" placeholder="目標についてメモしておこう"></textarea><div class="goal-form-actions"><button type="submit" class="primary-button" id="goalSubmit">${editingGoalId?"変更を保存":"目標を追加"}</button><button type="button" class="secondary-button ${editingGoalId?"":"hidden"}" id="goalCancel">キャンセル</button></div></form></section>
+ <section class="content-card goal-list-card"><div class="card-heading"><h3>自分の目標</h3><span class="card-hint">${goalItems.length} GOALS</span></div><div class="goal-list">${goals||'<div class="schedule-empty">目標はまだありません。<br>達成したいことを一つ登録してみましょう。</div>'}</div></section>`}`;
+}
+async function loadHabits(){
+ const token=++habitLoadToken;if(!currentUser)return;
+ try{const today=dateKey(new Date());const [habitsSnap,logsSnap,goalsSnap]=await Promise.all([getDocs(habitCollection()),getDocs(query(habitLogCollection(),where("date","==",today))),getDocs(goalCollection())]);if(token!==habitLoadToken)return;habitItems=habitsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));habitDoneIds=new Set(logsSnap.docs.map(d=>d.data().habitId));goalItems=goalsSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));$("pageContent").innerHTML=renderHabits();bindHabitEvents();}catch(error){console.error("Habits load failed:",error);showToast("習慣・目標を読み込めませんでした。Firestoreルールを確認してください。");}
+}
+function resetHabitForm(){editingHabitId=null;const form=$("habitForm");if(form){form.reset();$("habitSubmit").textContent="習慣を追加";$("habitCancel").classList.add("hidden");}}
+function resetGoalForm(){editingGoalId=null;const form=$("goalForm");if(form){form.reset();$("goalSubmit").textContent="目標を追加";$("goalCancel").classList.add("hidden");}}
+function bindHabitEvents(){
+ document.querySelectorAll("[data-habit-tab]").forEach(b=>b.addEventListener("click",()=>{habitTab=b.dataset.habitTab;editingHabitId=null;editingGoalId=null;$("pageContent").innerHTML=renderHabits();bindHabitEvents();}));
+ $("habitForm")?.addEventListener("submit",async event=>{event.preventDefault();const title=$("habitTitle").value.trim();if(!title)return;const payload={title,category:$("habitCategory").value,description:$("habitDescription").value.trim(),updatedAt:serverTimestamp()};const btn=$("habitSubmit");btn.disabled=true;try{if(editingHabitId){await updateDoc(doc(db,"users",currentUser.uid,"habits",editingHabitId),payload);habitItems=habitItems.map(h=>h.id===editingHabitId?{...h,...payload}:h);showToast("習慣を更新しました");}else{const ref=await addDoc(habitCollection(),{...payload,createdAt:serverTimestamp()});habitItems.push({id:ref.id,...payload});showToast("習慣を追加しました");}editingHabitId=null;$("pageContent").innerHTML=renderHabits();bindHabitEvents();}catch(error){console.error(error);showToast("保存できませんでした。");btn.disabled=false;}});
+ $("habitCancel")?.addEventListener("click",()=>{resetHabitForm();});
+ document.querySelectorAll("[data-habit-edit]").forEach(b=>b.addEventListener("click",()=>{const h=habitItems.find(x=>x.id===b.dataset.habitEdit);if(!h)return;editingHabitId=h.id;$("habitTitle").value=h.title||"";$("habitCategory").value=h.category||"その他";$("habitDescription").value=h.description||"";$("habitSubmit").textContent="変更を保存";$("habitCancel").classList.remove("hidden");$("habitForm").scrollIntoView({behavior:"smooth",block:"center"});}));
+ document.querySelectorAll("[data-habit-delete]").forEach(b=>b.addEventListener("click",async()=>{const id=b.dataset.habitDelete,h=habitItems.find(x=>x.id===id);if(!h||!confirm("「"+h.title+"」を削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"habits",id));const logs=await getDocs(query(habitLogCollection(),where("habitId","==",id)));await Promise.all(logs.docs.map(d=>deleteDoc(d.ref)));habitItems=habitItems.filter(x=>x.id!==id);habitDoneIds.delete(id);$("pageContent").innerHTML=renderHabits();bindHabitEvents();showToast("習慣を削除しました");}catch(error){console.error(error);showToast("削除できませんでした。");}}));
+ document.querySelectorAll("[data-habit-toggle]").forEach(b=>b.addEventListener("click",async()=>{const id=b.dataset.habitToggle,logId=id+"_"+dateKey(new Date()),ref=doc(db,"users",currentUser.uid,"habitLogs",logId),done=habitDoneIds.has(id);b.disabled=true;try{if(done){await deleteDoc(ref);habitDoneIds.delete(id);}else{await setDoc(ref,{habitId:id,date:dateKey(new Date()),completedAt:serverTimestamp()});habitDoneIds.add(id);}const y=window.scrollY;$("pageContent").innerHTML=renderHabits();bindHabitEvents();window.scrollTo(0,y);}catch(error){console.error(error);showToast("記録できませんでした。");b.disabled=false;}}));
+ $("goalForm")?.addEventListener("submit",async event=>{event.preventDefault();const title=$("goalTitle").value.trim();if(!title)return;const payload={title,targetDate:$("goalDate").value||"",description:$("goalDescription").value.trim(),updatedAt:serverTimestamp()};const btn=$("goalSubmit");btn.disabled=true;try{if(editingGoalId){await updateDoc(doc(db,"users",currentUser.uid,"goals",editingGoalId),payload);goalItems=goalItems.map(g=>g.id===editingGoalId?{...g,...payload}:g);showToast("目標を更新しました");}else{const ref=await addDoc(goalCollection(),{...payload,progress:0,createdAt:serverTimestamp()});goalItems.push({id:ref.id,...payload,progress:0});showToast("目標を追加しました");}editingGoalId=null;$("pageContent").innerHTML=renderHabits();bindHabitEvents();}catch(error){console.error(error);showToast("保存できませんでした。");btn.disabled=false;}});
+ $("goalCancel")?.addEventListener("click",()=>resetGoalForm());
+ document.querySelectorAll("[data-goal-edit]").forEach(b=>b.addEventListener("click",()=>{const g=goalItems.find(x=>x.id===b.dataset.goalEdit);if(!g)return;editingGoalId=g.id;$("goalTitle").value=g.title||"";$("goalDate").value=g.targetDate||"";$("goalDescription").value=g.description||"";$("goalSubmit").textContent="変更を保存";$("goalCancel").classList.remove("hidden");$("goalForm").scrollIntoView({behavior:"smooth",block:"center"});}));
+ document.querySelectorAll("[data-goal-delete]").forEach(b=>b.addEventListener("click",async()=>{const id=b.dataset.goalDelete,g=goalItems.find(x=>x.id===id);if(!g||!confirm("「"+g.title+"」を削除しますか？"))return;try{await deleteDoc(doc(db,"users",currentUser.uid,"goals",id));goalItems=goalItems.filter(x=>x.id!==id);$("pageContent").innerHTML=renderHabits();bindHabitEvents();showToast("目標を削除しました");}catch(error){console.error(error);showToast("削除できませんでした。");}}));
+ document.querySelectorAll("[data-goal-progress]").forEach(input=>input.addEventListener("change",async()=>{const id=input.dataset.goalProgress,value=Number(input.value);input.disabled=true;try{await updateDoc(doc(db,"users",currentUser.uid,"goals",id),{progress:value,updatedAt:serverTimestamp()});goalItems=goalItems.map(g=>g.id===id?{...g,progress:value}:g);$("pageContent").innerHTML=renderHabits();bindHabitEvents();showToast("進捗を更新しました");}catch(error){console.error(error);showToast("進捗を保存できませんでした。");input.disabled=false;}}));
+}
+
 function renderPage(page) {
   const config = pages[page] || pages.home;
   $("pageTitle").textContent = config.title;
   $("pageEyebrow").textContent = config.eyebrow;
   document.querySelectorAll(".nav-item[data-page]").forEach(item => item.classList.toggle("active", item.dataset.page === page));
-  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : `
+  $("pageContent").innerHTML = page === "home" ? renderHome() : page === "settings" ? renderSettings() : page === "tasks" ? renderTasks() : page === "schedule" ? renderSchedule() : page === "habits" ? renderHabits() : `
     <div class="section-intro"><h2>${config.title}</h2><p>${config.description || ""}</p></div>
     <section class="content-card placeholder-panel"><div class="empty-symbol">${config.icon}</div><h3>この機能はこれから作ります</h3><p>まずはプロフィール設定を追加しました。次の開発ステップで、この画面にも実際に使える機能を追加していきます。</p></section>`;
   $("pageContent").querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => renderPage(button.dataset.page)));
   if (page === "settings") bindSettingsEvents();
   if (page === "tasks") bindTaskEvents();
+  if (page === "habits") { habitTab="habits"; editingHabitId=null; editingGoalId=null; loadHabits(); }
   if (page === "schedule") { scheduleMode="personal"; selectedSharedGroup=null; stopSharedEvents(); loadSchedule(); }
 }
 async function loadProfile(user) {
