@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Each user's private profile and personal data.
+    // Shared calendars/lists will receive separate membership-based rules later.
+    match /users/{uid} {
+      allow read, create, update: if isOwner(uid);
+      allow delete: if false;
+
+      match /{collection}/{documentId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+    }
+  }
+}
