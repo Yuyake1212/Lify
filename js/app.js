@@ -188,7 +188,7 @@ async function loadDashboard(){
  const data={events:events.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt),tasks:tasks.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt),habits:habits.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt),doneIds:new Set(logs.docs.map(d=>d.data().habitId)),transactions:transactions.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!x.deletedAt)};
  target.innerHTML=renderDashboardData(data);
  $("pageContent").querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>renderPage(button.dataset.page)));
- }catch(error){console.error("Dashboard load failed:",error);if($("dashboardContent"))$("dashboardContent").innerHTML='<div class="dashboard-load-error">データを読み込めませんでした。各機能の画面から個別に確認できます。</div>';}
+ }catch(error){console.error("Dashboard load failed:",error);if($("dashboardContent"))$("dashboardContent").innerHTML='<div class="dashboard-load-error"><strong>データを読み込めませんでした。</strong><p>通信状態を確認して、もう一度お試しください。</p><button type="button" id="retryDashboard" class="secondary-button">再読み込み</button></div>';$("retryDashboard")?.addEventListener("click",()=>loadDashboard());}
 }
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
