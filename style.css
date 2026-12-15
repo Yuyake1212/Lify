@@ -179,3 +179,36 @@
 :root[data-theme="light"] .money-form input:not([type="radio"]),:root[data-theme="light"] .money-form select,:root[data-theme="light"] .money-form textarea{background:#f7f9fc;color:var(--text)}
 @media(max-width:900px){.money-form-grid{grid-template-columns:1fr 1fr}.money-detail-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.money-summary-grid{gap:7px}.money-summary-card{padding:13px 10px}.money-summary-card>strong{font-size:16px}.money-month-bar{gap:8px}.money-month-bar strong{min-width:105px;font-size:13px}.money-form-card,.money-breakdown-card,.money-history-card{padding:15px}.money-form-grid{grid-template-columns:1fr}.money-transaction-row{flex-wrap:wrap;gap:8px}.money-transaction-main{min-width:calc(100% - 55px)}.money-amount{margin-left:42px}.money-row-actions{margin-left:auto}}
+
+/* Home dashboard */
+.dashboard-loading,.dashboard-load-error{padding:30px;text-align:center;color:var(--muted);font-size:12px}
+.dashboard-stat{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;text-align:left;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);cursor:pointer}
+.dashboard-stat:hover{border-color:var(--mint);transform:translateY(-2px)}
+.dashboard-stat>span{font-size:11px;color:var(--muted)}
+.dashboard-stat>strong{font-size:clamp(20px,2.2vw,27px);font-weight:800;overflow-wrap:anywhere}
+.dashboard-stat>strong small{font-size:13px;color:var(--muted)}
+.dashboard-stat>small{font-size:10px;color:var(--muted);line-height:1.5}
+.dashboard-balance{font-size:clamp(16px,1.8vw,23px)!important}
+.dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:16px 0}
+.dashboard-panel{padding:19px;min-width:0}
+.dashboard-panel .card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dashboard-link{border:0;background:transparent;color:var(--mint);font-size:10px;font-weight:700;white-space:nowrap}
+.dashboard-list-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);min-width:0}
+.dashboard-list-row:last-child{border-bottom:0}
+.dashboard-time{width:48px;flex:none;font-size:11px;color:var(--mint);font-variant-numeric:tabular-nums}
+.dashboard-list-row>strong,.dashboard-list-row>div strong{font-size:12px;overflow-wrap:anywhere}
+.dashboard-list-row>div{display:grid;gap:4px;min-width:0}
+.dashboard-list-row small{font-size:10px;color:var(--muted)}
+.dashboard-task-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--mint)}
+.dashboard-task-dot.high{background:#ef8a80}
+.dashboard-habit-row{display:flex;align-items:center;gap:10px;padding:9px 0;font-size:12px;border-bottom:1px solid var(--line)}
+.dashboard-habit-row:last-child{border-bottom:0}
+.dashboard-habit-check{width:21px;height:21px;display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;color:#09231b;font-size:12px}
+.dashboard-habit-check.done{background:var(--mint);border-color:var(--mint)}
+.dashboard-empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:11px}
+.dashboard-money-line{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:11px}
+.dashboard-money-line span{color:var(--muted)}
+.dashboard-money-line strong{font-variant-numeric:tabular-nums}
+.dashboard-money-line .income{color:#55c99d}.dashboard-money-line .expense{color:#f08b83}
+.dashboard-money-line.total{border:0;font-size:13px;font-weight:800}
+@media(max-width:760px){.dashboard-grid{grid-template-columns:1fr}.dashboard-panel{padding:15px}.dashboard-stat{padding:13px 11px}.stats-grid{gap:8px}}
