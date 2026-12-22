@@ -149,33 +149,45 @@ function statCard(icon, label, value, note) {
 }
 function renderHome() {
  return `
- <div class="welcome-row"><div><h2>${greeting()}、${escapeHtml(currentUser?.displayName || "ユーザー")}さん</h2><p>今日も自分のペースで、少しずつ整えていきましょう。</p></div><span class="date-large">${dateLabel()}</span></div>
+ <section class="home-intro">
+  <div class="home-intro-copy"><span class="home-overline">YOUR DAY, IN BALANCE</span><h2>${greeting()}、${escapeHtml(currentUser?.displayName || "ユーザー")}さん</h2><p>今日の予定とやることを確認して、自分のペースで進めましょう。</p><span class="home-date-line">${dateLabel()}</span></div>
+  <div class="home-intro-actions"><button type="button" class="home-customize-button" id="homeCustomizeToggle">☷　ホームをカスタマイズ</button><button type="button" class="home-primary-action" data-page="tasks">タスクを確認 <span>↗</span></button></div>
+ </section>
+ <section id="homeCustomizePanel" class="content-card home-customize-panel hidden" aria-label="ホーム画面のカスタマイズ"></section>
  <div id="dashboardContent"><div class="dashboard-loading">今日のデータを読み込んでいます...</div></div>
- <div class="feature-grid" data-home-widget="shortcuts">
- <button class="feature-card" data-page="schedule"><span class="feature-icon">▦</span><span><h3>スケジュール</h3><p>予定とカレンダーを管理</p></span></button>
- <button class="feature-card" data-page="habits"><span class="feature-icon">◷</span><span><h3>習慣・目標</h3><p>毎日の積み重ねを記録</p></span></button>
- <button class="feature-card" data-page="money"><span class="feature-icon">￥</span><span><h3>お金管理</h3><p>収入・支出・貯金を管理</p></span></button>
- <button class="feature-card" data-page="tasks"><span class="feature-icon">✓</span><span><h3>ToDo・タスク</h3><p>やることを整理</p></span></button>
- </div>`;
+ <section class="home-shortcuts-section" data-home-widget="shortcuts"><div class="home-section-heading"><div><span class="home-overline">YOUR WORKSPACE</span><h3>よく使う機能</h3></div><span>QUICK ACCESS</span></div>
+ <div class="feature-grid">
+ <button class="feature-card" data-page="schedule"><span class="feature-icon">▦</span><span><h3>スケジュール</h3><p>予定とカレンダーを管理</p></span><span class="feature-arrow">↗</span></button>
+ <button class="feature-card" data-page="habits"><span class="feature-icon">◷</span><span><h3>習慣・目標</h3><p>毎日の積み重ねを記録</p></span><span class="feature-arrow">↗</span></button>
+ <button class="feature-card" data-page="money"><span class="feature-icon">￥</span><span><h3>お金管理</h3><p>収入・支出・貯金を管理</p></span><span class="feature-arrow">↗</span></button>
+ <button class="feature-card" data-page="tasks"><span class="feature-icon">✓</span><span><h3>ToDo・タスク</h3><p>やることを整理</p></span><span class="feature-arrow">↗</span></button>
+ </div></section>`;
 }
 function dashboardMoneyFormat(value){return new Intl.NumberFormat("ja-JP",{style:"currency",currency:"JPY",maximumFractionDigits:0}).format(value||0);}
 function renderDashboardData(data){
  const today=dateKey(new Date()), month=today.slice(0,7);
  const todaysEvents=data.events.filter(x=>x.date===today).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
- const activeTasks=data.tasks.filter(x=>!x.completed).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
+ const activeTasks=data.tasks.filter(x=>!x.completed).sort((a,b)=>((a.priority==="high"?0:a.priority==="medium"?1:2)-(b.priority==="high"?0:b.priority==="medium"?1:2))||(a.dueDate||"9999").localeCompare(b.dueDate||"9999"));
+ const completedTasks=data.tasks.filter(x=>x.completed).length;
+ const taskRate=data.tasks.length?Math.round(completedTasks/data.tasks.length*100):0;
  const overdue=activeTasks.filter(x=>x.dueDate&&x.dueDate<today).length;
  const doneHabits=data.habits.filter(x=>data.doneIds.has(x.id)).length;
+ const habitRate=data.habits.length?Math.round(doneHabits/data.habits.length*100):0;
  const monthTx=data.transactions.filter(x=>(x.date||"").slice(0,7)===month);
  const income=monthTx.filter(x=>x.type==="income").reduce((s,x)=>s+(Number(x.amount)||0),0);
  const expense=monthTx.filter(x=>x.type==="expense").reduce((s,x)=>s+(Number(x.amount)||0),0);
  const eventRows=todaysEvents.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-time">'+(x.time?escapeHtml(x.time):"終日")+'</span><strong>'+escapeHtml(x.title)+'</strong></article>').join("");
  const taskRows=activeTasks.slice(0,5).map(x=>'<article class="dashboard-list-row"><span class="dashboard-task-dot '+(x.priority==="high"?"high":"")+'"></span><div><strong>'+escapeHtml(x.title)+'</strong><small>'+(x.dueDate?"期限："+escapeHtml(x.dueDate):"期限なし")+'</small></div></article>').join("");
  const habitRows=data.habits.slice(0,5).map(x=>'<article class="dashboard-habit-row"><span class="dashboard-habit-check '+(data.doneIds.has(x.id)?"done":"")+'">'+(data.doneIds.has(x.id)?"✓":"")+'</span><span>'+escapeHtml(x.title)+'</span></article>').join("");
- return '<div class="stats-grid" data-home-widget="stats">'+
- '<button class="dashboard-stat" data-page="schedule"><span>今日の予定</span><strong>'+todaysEvents.length+'</strong><small>件の予定</small></button>'+
+ const focusTasks=activeTasks.slice(0,3).map(x=>'<div class="home-focus-task"><span class="home-focus-dot '+(x.priority==="high"?"is-high":"")+'"></span><span>'+escapeHtml(x.title)+'</span><small>'+(x.dueDate?(x.dueDate<today?"期限超過":x.dueDate===today?"今日が期限":x.dueDate):"期限なし")+'</small></div>').join("");
+ const nextEvent=todaysEvents[0];
+ return '<section class="home-pulse-card"><div class="home-pulse-main"><span class="home-overline">DAILY OVERVIEW</span><h3>今日のペース</h3><p>小さな進捗を積み重ねていきましょう。</p><div class="home-pulse-metrics"><div><strong>'+completedTasks+'</strong><span>完了タスク</span></div><div><strong>'+doneHabits+'<small> / '+data.habits.length+'</small></strong><span>達成した習慣</span></div><div><strong>'+todaysEvents.length+'</strong><span>今日の予定</span></div></div></div><div class="home-pulse-progress"><div class="home-progress-heading"><span>タスク達成率</span><strong>'+taskRate+'%</strong></div><div class="home-progress-track"><i style="width:'+taskRate+'%"></i></div><div class="home-progress-heading habit-progress-heading"><span>習慣達成率</span><strong>'+habitRate+'%</strong></div><div class="home-progress-track"><i style="width:'+habitRate+'%"></i></div></div></section>'+
+ '<div class="stats-grid" data-home-widget="stats">'+
+ '<button class="dashboard-stat" data-page="schedule"><span>今日の予定</span><strong>'+todaysEvents.length+'</strong><small>'+(nextEvent?(nextEvent.time?escapeHtml(nextEvent.time)+"から":"終日"):"予定を追加できます")+'</small></button>'+
  '<button class="dashboard-stat" data-page="tasks"><span>未完了のタスク</span><strong>'+activeTasks.length+'</strong><small>'+(overdue?'期限超過 '+overdue+' 件':'期限超過なし')+'</small></button>'+
- '<button class="dashboard-stat" data-page="habits"><span>今日の習慣</span><strong>'+doneHabits+' <small>/ '+data.habits.length+'</small></strong><small>'+(data.habits.length?Math.round(doneHabits/data.habits.length*100):0)+'% 達成</small></button>'+
+ '<button class="dashboard-stat" data-page="habits"><span>今日の習慣</span><strong>'+doneHabits+' <small>/ '+data.habits.length+'</small></strong><small>'+habitRate+'% 達成</small></button>'+
  '<button class="dashboard-stat" data-page="money"><span>今月の収支</span><strong class="dashboard-balance">'+dashboardMoneyFormat(income-expense)+'</strong><small>収入 '+dashboardMoneyFormat(income)+' ・ 支出 '+dashboardMoneyFormat(expense)+'</small></button></div>'+
+ '<div class="home-focus-layout"><section class="content-card home-focus-card"><div class="card-heading"><div><span class="home-overline">NEXT ACTIONS</span><h3>次に取り組むこと</h3></div><button type="button" class="dashboard-link" data-page="tasks">すべて見る →</button></div>'+(focusTasks||'<div class="dashboard-empty">未完了のタスクはありません。新しいタスクを追加してみましょう。</div>')+'</section><section class="content-card home-focus-card home-next-card"><div class="card-heading"><div><span class="home-overline">UP NEXT</span><h3>今日の最初の予定</h3></div><button type="button" class="dashboard-link" data-page="schedule">カレンダー →</button></div>'+(nextEvent?'<div class="home-next-event"><strong>'+(nextEvent.time?escapeHtml(nextEvent.time):"終日")+'</strong><span>'+escapeHtml(nextEvent.title)+'</span></div><p class="home-next-hint">'+(todaysEvents.length>1?'ほか '+(todaysEvents.length-1)+' 件の予定があります。':'今日の予定を確認しましょう。')+'</p>':'<div class="dashboard-empty">今日の予定はまだありません。</div>')+'</section></div>'+
  '<div class="dashboard-grid">'+
  '<section class="content-card dashboard-panel" data-home-widget="events"><div class="card-heading"><h3>今日の予定</h3><button type="button" class="dashboard-link" data-page="schedule">すべて見る →</button></div>'+(eventRows||'<div class="dashboard-empty">今日の予定はありません。</div>')+'</section>'+
  '<section class="content-card dashboard-panel" data-home-widget="tasks"><div class="card-heading"><h3>やること</h3><button type="button" class="dashboard-link" data-page="tasks">タスク一覧 →</button></div>'+(taskRows||'<div class="dashboard-empty">未完了のタスクはありません。</div>')+'</section>'+
