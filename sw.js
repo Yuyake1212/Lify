@@ -1,9 +1,10 @@
-const CACHE_NAME = "lify-pwa-v5";
+const CACHE_NAME = "lify-pwa-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css?v=stability-step4-v1",
   "./premium.css?v=premium-foundation-v1",
+  "./premium-dashboard.css?v=home-dashboard-v1",
   "./js/app.js?v=stability-step4-v1",
   "./js/firebase.js",
   "./manifest.webmanifest",
