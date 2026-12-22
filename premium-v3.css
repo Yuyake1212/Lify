@@ -43,3 +43,10 @@
 :root[data-theme="light"] .task-actions button{background:#f7f9fb;color:#586b7d;border-color:#dfe6eb}
 :root[data-theme="light"] .task-row.is-completed .task-title-line strong{color:#82909d}
 @media(max-width:760px){.task-toolbar{align-items:stretch;flex-direction:column}.task-toolbar>select{width:100%;min-width:0}}
+
+:root:not([data-theme="light"]) .home-intro h2{color:#edf3f2}
+:root:not([data-theme="light"]) .home-intro p{color:#b8c6c7}
+:root:not([data-theme="light"]) .home-date-line{color:#d0ddd7}
+:root:not([data-theme="light"]) .home-pulse-main h3{color:#e7efeb}
+:root:not([data-theme="light"]) .home-pulse-metrics strong{color:#edf3f2}
+:root:not([data-theme="light"]) .home-pulse-metrics strong small,:root:not([data-theme="light"]) .home-pulse-metrics span{color:#91a0aa}
