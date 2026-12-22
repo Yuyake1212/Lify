@@ -1,4 +1,4 @@
-const CACHE_NAME = "lify-pwa-v8";
+const CACHE_NAME = "lify-pwa-v9";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,7 +7,7 @@ const APP_SHELL = [
   "./premium-dashboard.css?v=home-dashboard-v1",
   "./premium-v3.css?v=lify-3.0",
   "./shared-members.css?v=members-v1",
-  "./js/app.js?v=shared-members-v1",
+  "./js/app.js?v=shared-profile-sync-v1",
   "./js/firebase.js",
   "./manifest.webmanifest",
   "./icon.svg",
