@@ -31,6 +31,8 @@ let editingGoalId=null;
 let habitLoadToken=0;
 let taskItems = [];
 let taskFilter = "all";
+let taskSearchQuery = "";
+let taskCategoryFilter = "all";
 let editingTaskId = null;
 let taskLoadToken = 0;
 let toastTimer;
@@ -249,7 +251,13 @@ function formatTaskDate(value) { if (!value) return "期限なし"; return new I
 function taskIsOverdue(task) { return !task.completed && task.dueDate && task.dueDate < new Date().toLocaleDateString("sv-SE"); }
 function renderTaskList() {
   const list = $("taskList"); if (!list) return;
-  const filtered = taskItems.filter(task => taskFilter === "all" || (taskFilter === "active" && !task.completed) || (taskFilter === "completed" && task.completed)).sort((a,b) => {
+  const query = taskSearchQuery.trim().toLocaleLowerCase("ja");
+  const filtered = taskItems.filter(task => {
+    const statusMatch = taskFilter === "all" || (taskFilter === "active" && !task.completed) || (taskFilter === "completed" && task.completed);
+    const categoryMatch = taskCategoryFilter === "all" || (task.category || "other") === taskCategoryFilter;
+    const textMatch = !query || [task.title, task.description, task.category].some(value => String(value || "").toLocaleLowerCase("ja").includes(query));
+    return statusMatch && categoryMatch && textMatch;
+  }).sort((a,b) => {
     if (a.completed !== b.completed) return Number(a.completed)-Number(b.completed);
     if (!a.dueDate && b.dueDate) return 1; if (a.dueDate && !b.dueDate) return -1;
     if (a.dueDate !== b.dueDate) return (a.dueDate||"").localeCompare(b.dueDate||"");
@@ -259,7 +267,7 @@ function renderTaskList() {
   $("taskCountDone").textContent=taskItems.filter(t=>t.completed).length;
   $("taskCountOverdue").textContent=taskItems.filter(taskIsOverdue).length;
   document.querySelectorAll("[data-task-filter]").forEach(button=>button.classList.toggle("selected",button.dataset.taskFilter===taskFilter));
-  if(!filtered.length){list.innerHTML=`<div class="task-empty"><span>✓</span><strong>${taskFilter==="completed"?"完了したタスクはありません":taskFilter==="active"?"未完了のタスクはありません":"タスクはまだありません"}</strong><p>上のフォームから、最初のタスクを追加してみましょう。</p></div>`;return;}
+  if(!filtered.length){list.innerHTML=`<div class="task-empty"><span>⌕</span><strong>${taskItems.length?"条件に一致するタスクはありません": "タスクはまだありません"}</strong><p>${taskItems.length?"検索語やカテゴリー、表示条件を変更してみてください。":"上のフォームから、最初のタスクを追加してみましょう。"}</p></div>`;return;}
   const categories={personal:"個人",study:"勉強",work:"作業",life:"生活",other:"その他"};
   list.innerHTML=filtered.map(task=>`
     <article class="task-row ${task.completed?"is-completed":""} ${taskIsOverdue(task)?"is-overdue":""}">
@@ -291,7 +299,7 @@ function renderTasks(){taskFilter="all";editingTaskId=null;return `
     <div class="task-form-grid"><div><label for="taskDueDate">期限</label><input id="taskDueDate" type="date"></div><div><label for="taskPriority">優先度</label><select id="taskPriority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><div><label for="taskCategory">カテゴリー</label><select id="taskCategory"><option value="personal">個人</option><option value="study">勉強</option><option value="work">作業</option><option value="life">生活</option><option value="other">その他</option></select></div></div>
     <div class="task-form-actions"><button class="primary-button" id="taskSubmitButton" type="submit">タスクを追加</button><button class="secondary-button hidden" id="taskCancelEdit" type="button">編集をキャンセル</button></div>
   </form></section>
-  <section class="task-list-section"><div class="task-list-heading"><div><h3>タスク一覧</h3><p>期限が近いもの、優先度が高いものから表示します。</p></div><div class="task-filters"><button type="button" class="selected" data-task-filter="all">すべて</button><button type="button" data-task-filter="active">未完了</button><button type="button" data-task-filter="completed">完了済み</button></div></div><div id="taskList" class="task-list"><div class="task-loading">タスクを読み込んでいます...</div></div></section>`;}
+  <section class="task-list-section"><div class="task-list-heading"><div><h3>タスク一覧</h3><p>検索・カテゴリー・状態で絞り込めます。</p></div><div class="task-filters"><button type="button" class="selected" data-task-filter="all">すべて</button><button type="button" data-task-filter="active">未完了</button><button type="button" data-task-filter="completed">完了済み</button></div></div><div class="task-toolbar"><label class="task-search"><span>⌕</span><input id="taskSearchInput" type="search" placeholder="タスク名・メモを検索" autocomplete="off"></label><select id="taskCategoryFilter" aria-label="カテゴリーで絞り込み"><option value="all">すべてのカテゴリー</option><option value="personal">個人</option><option value="study">勉強</option><option value="work">作業</option><option value="life">生活</option><option value="other">その他</option></select></div><div id="taskList" class="task-list"><div class="task-loading">タスクを読み込んでいます...</div></div></section>`;}
 function bindTaskEvents(){
   $("taskForm")?.addEventListener("submit",async event=>{event.preventDefault();if(!currentUser)return;const title=$("taskTitle").value.trim();if(!title)return showToast("タスク名を入力してください。");
     const payload={title,description:$("taskDescription").value.trim(),dueDate:$("taskDueDate").value||"",priority:$("taskPriority").value,category:$("taskCategory").value,updatedAt:serverTimestamp()};
@@ -303,6 +311,8 @@ function bindTaskEvents(){
     finally{submit.disabled=false;submit.textContent=wasEditing?"変更を保存":"タスクを追加";}
   });
   $("taskCancelEdit")?.addEventListener("click",resetTaskForm);
+  $("taskSearchInput")?.addEventListener("input",event=>{taskSearchQuery=event.target.value;renderTaskList();$("taskSearchInput").value=taskSearchQuery;});
+  $("taskCategoryFilter")?.addEventListener("change",event=>{taskCategoryFilter=event.target.value;renderTaskList();$("taskCategoryFilter").value=taskCategoryFilter;});
   document.querySelectorAll("[data-task-filter]").forEach(button=>button.addEventListener("click",()=>{taskFilter=button.dataset.taskFilter;renderTaskList();}));
   loadTasks();
 }
