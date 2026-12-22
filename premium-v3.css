@@ -1,0 +1,45 @@
+/* Lify 3.0 — theme consistency and task discovery */
+.task-toolbar{display:flex;gap:10px;margin:0 0 12px;align-items:center}
+.task-search{display:flex;align-items:center;gap:9px;flex:1;min-width:0;padding:0 13px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--muted)}
+.task-search>span{font-size:18px}
+.task-search input{width:100%;min-width:0;padding:12px 0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:11px}
+.task-search input::placeholder{color:var(--muted)}
+.task-toolbar>select{min-width:190px;padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--text);font:inherit;font-size:11px}
+.task-search:focus-within,.task-toolbar>select:focus{border-color:var(--mint);outline:2px solid color-mix(in srgb,var(--mint) 18%,transparent)}
+:root[data-theme="light"] .home-intro{background:radial-gradient(ellipse at 82% 18%,rgba(57,133,105,.10),transparent 38%),linear-gradient(125deg,#e6f0eb,#edf3f6 72%,#e8eef4);border-color:#d8e5df;box-shadow:0 14px 36px rgba(35,58,72,.07)}
+:root[data-theme="light"] .home-intro .home-overline,:root[data-theme="light"] .home-pulse-card .home-overline,:root[data-theme="light"] .home-section-heading .home-overline{color:#397a61}
+:root[data-theme="light"] .home-intro h2,:root[data-theme="light"] .home-intro p,:root[data-theme="light"] .home-date-line{color:#243849}
+:root[data-theme="light"] .home-intro p{opacity:.78}
+:root[data-theme="light"] .home-customize-button{background:#ffffffa8;border-color:#cbd9d2;color:#345044}
+:root[data-theme="light"] .home-customize-button:hover{background:#fff;border-color:#8fb6a2;color:#245b43}
+:root[data-theme="light"] .home-primary-action{background:linear-gradient(135deg,#236f55,#39896a);color:#fff}
+:root[data-theme="light"] .home-pulse-card{background:linear-gradient(115deg,#e7f0ec,#edf2f5);border-color:#d7e3de;box-shadow:0 12px 30px rgba(35,58,72,.06)}
+:root[data-theme="light"] .home-pulse-main h3,:root[data-theme="light"] .home-pulse-metrics strong{color:#233849}
+:root[data-theme="light"] .home-pulse-main>p,:root[data-theme="light"] .home-pulse-metrics span{color:#647587}
+:root[data-theme="light"] .home-pulse-metrics strong small{color:#647587}
+:root[data-theme="light"] .home-progress-heading{color:#536879}
+:root[data-theme="light"] .home-progress-heading strong{color:#263d4e}
+:root[data-theme="light"] .home-progress-track{background:#d8e1e5}
+:root[data-theme="light"] .home-progress-track i{background:linear-gradient(90deg,#4e9676,#83b99c)}
+:root[data-theme="light"] .home-next-event{background:#edf5f0;border-color:#d8e9df}
+:root[data-theme="light"] .home-next-event strong{color:#34765a}
+:root[data-theme="light"] .home-next-event span{color:#263d4e}
+:root[data-theme="light"] .home-focus-task>span:nth-child(2){color:#263849}
+:root[data-theme="light"] .home-section-heading>span{color:#7a8997}
+:root[data-theme="light"] .topbar-utility{background:#ffffffa8;color:#536779;border-color:#d9e1e8}
+:root[data-theme="light"] .topbar-utility:hover{background:#fff;color:#286b50;border-color:#a9c9b8}
+:root[data-theme="light"] .today-pill{background:#ffffffa8;border-color:#d9e1e8;color:#536779}
+:root[data-theme="light"] .dashboard-link{color:#287454}
+:root[data-theme="light"] .dashboard-stat{background:#fff;color:#263849;border-color:#dfe6eb}
+:root[data-theme="light"] .dashboard-stat>span,:root[data-theme="light"] .dashboard-stat>small{color:#667789}
+:root[data-theme="light"] .dashboard-stat>strong{color:#243849}
+:root[data-theme="light"] .home-focus-dot{background:#8ca4b1}
+:root[data-theme="light"] .task-search,:root[data-theme="light"] .task-toolbar>select{background:#fff;color:#263849;border-color:#d8e1e8}
+:root[data-theme="light"] .task-search input{color:#263849}
+:root[data-theme="light"] .task-search input::placeholder{color:#82909d}
+:root[data-theme="light"] .task-row,:root[data-theme="light"] .task-summary-card{background:#fff;border-color:#dfe6eb}
+:root[data-theme="light"] .task-title-line strong{color:#263849}
+:root[data-theme="light"] .task-meta,:root[data-theme="light"] .task-description{color:#68798a}
+:root[data-theme="light"] .task-actions button{background:#f7f9fb;color:#586b7d;border-color:#dfe6eb}
+:root[data-theme="light"] .task-row.is-completed .task-title-line strong{color:#82909d}
+@media(max-width:760px){.task-toolbar{align-items:stretch;flex-direction:column}.task-toolbar>select{width:100%;min-width:0}}
