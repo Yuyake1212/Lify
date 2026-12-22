@@ -6,7 +6,7 @@ const APP_SHELL = [
   "./premium.css?v=premium-foundation-v1",
   "./premium-dashboard.css?v=home-dashboard-v1",
   "./premium-v3.css?v=lify-3.0",
-  "./js/app.js?v=stability-step4-v1",
+  "./js/app.js?v=task-search-v1",
   "./js/firebase.js",
   "./manifest.webmanifest",
   "./icon.svg",
